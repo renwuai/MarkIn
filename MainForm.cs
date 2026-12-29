@@ -80,6 +80,7 @@ internal sealed partial class MainForm : Form
     private bool _isSavingBeforeExit;
     private bool _allowVisible;
     private bool _checkingUpdates;
+    private bool _manualUpdateRequested;
     private bool _autoUpdateTriggered;
     private string? _pendingUpdateScript;
 
@@ -866,7 +867,15 @@ internal sealed partial class MainForm : Form
 
     private async Task CheckForUpdatesAsync(bool manual)
     {
-        if (_checkingUpdates || _isExiting || IsDisposed || Disposing) return;
+        if (_isExiting || IsDisposed || Disposing) return;
+        if (manual) _manualUpdateRequested = true;
+        if (_checkingUpdates)
+        {
+            if (manual)
+                PostMessage(new { type = "updateStatus", checking = true, message = "正在连接 GitHub 检查最新版本…" });
+            return;
+        }
+
         _checkingUpdates = true;
         if (manual)
         {
@@ -877,6 +886,7 @@ internal sealed partial class MainForm : Form
         {
             var result = await GitHubUpdater.CheckLatestAsync();
             if (_isExiting || IsDisposed || Disposing) return;
+            var notifyUser = manual || _manualUpdateRequested;
 
             if (result.Status is GitHubUpdater.CheckStatus.UpToDate or GitHubUpdater.CheckStatus.UpdateAvailable or GitHubUpdater.CheckStatus.NoReleaseYet)
             {
@@ -888,7 +898,7 @@ internal sealed partial class MainForm : Form
             {
                 case GitHubUpdater.CheckStatus.UpdateAvailable when result.Release is not null:
                     PostMessage(new { type = "updateStatus", checking = false, message = $"发现新版本 {result.Release.TagName}（当前 v{result.CurrentVersion}）" });
-                    if (manual || Visible)
+                    if (notifyUser || Visible)
                     {
                         ShowAndActivate();
                         GitHubUpdater.ShowUpdateDialog(this, _appIcon, result.Release, scriptPath =>
@@ -906,26 +916,34 @@ internal sealed partial class MainForm : Form
 
                 case GitHubUpdater.CheckStatus.UpToDate:
                     PostMessage(new { type = "updateStatus", checking = false, message = $"当前已是最新版本（v{result.CurrentVersion}）" });
-                    if (manual) PostMessage(new { type = "toast", message = $"当前已是最新版本 v{result.CurrentVersion}" });
+                    if (notifyUser) PostMessage(new { type = "toast", message = $"当前已是最新版本 v{result.CurrentVersion}" });
                     break;
 
                 case GitHubUpdater.CheckStatus.NoReleaseYet:
                     PostMessage(new { type = "updateStatus", checking = false, message = $"GitHub 仓库暂未发布正式版本（当前 v{result.CurrentVersion}）" });
-                    if (manual) PostMessage(new { type = "toast", message = "GitHub 仓库暂未发布正式版本" });
+                    if (notifyUser) PostMessage(new { type = "toast", message = "GitHub 仓库暂未发布正式版本" });
                     break;
 
                 default:
-                    if (manual)
+                    PostMessage(new { type = "updateStatus", checking = false, message = notifyUser ? $"检查失败：{result.ErrorMessage}" : "从 GitHub（renwuai/MarkIn）检查并安全校验更新" });
+                    if (notifyUser)
                     {
-                        PostMessage(new { type = "updateStatus", checking = false, message = $"检查失败：{result.ErrorMessage}" });
                         PostMessage(new { type = "toast", message = $"检查更新失败：{result.ErrorMessage}" });
                     }
                     break;
             }
         }
+        catch (Exception ex)
+        {
+            if (!_isExiting && !IsDisposed && !Disposing)
+            {
+                PostMessage(new { type = "updateStatus", checking = false, message = $"检查失败：{ex.Message}" });
+            }
+        }
         finally
         {
             _checkingUpdates = false;
+            _manualUpdateRequested = false;
         }
     }
 

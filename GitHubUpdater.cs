@@ -36,7 +36,7 @@ internal static class GitHubUpdater
         {
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         };
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(12) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd($"MarkIn/{GetCurrentVersionString()}");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
