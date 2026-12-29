@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory).temp/obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory).temp/bin/</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);.temp/**/*</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

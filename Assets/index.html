@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.markin.local data:; font-src 'self' data:; connect-src 'self' https://*.markin.local; frame-src https://markin.app/mermaid-frame.html; object-src 'none'; base-uri 'none'; form-action 'none';" />
+  <title>MarkIn</title>
+  <script src="./boot-theme.js"></script>
+  <link id="hljs-theme" rel="stylesheet" href="./vendor/hljs-light.css" />
+  <link rel="stylesheet" href="./app.css" />
+  <link id="md-theme-css" rel="stylesheet" href="./vendor/themes/github-light.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 顶部标签栏与工具栏 -->
+    <header class="topbar">
+      <div id="tabs-bar" class="tabs-bar" role="tablist"></div>
+      <div class="toolbar">
+        <button id="btn-open" class="icon-btn" title="打开文件 (Ctrl+O)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        </button>
+        <button id="btn-toc" class="icon-btn" title="切换目录大纲 (Ctrl+B)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        </button>
+        <button id="btn-edit" class="icon-btn" title="轻量编辑 / 分屏预览 (Ctrl+E)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4z"/></svg>
+        </button>
+        <button id="btn-search" class="icon-btn" title="页内搜索 (Ctrl+F)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <div class="dropdown-wrap">
+          <button id="btn-export" class="icon-btn" title="导出 PDF / HTML">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+          <div id="export-menu" class="dropdown-menu hidden">
+            <button id="export-pdf">导出为 PDF...</button>
+            <button id="export-html">导出为独立 HTML...</button>
+          </div>
+        </div>
+        <button id="btn-focus" class="icon-btn" title="专注全屏阅读 (F11)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+        <button id="btn-theme" class="icon-btn" title="切换主题（跟随系统 / 亮色 / 暗黑）">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
+        </button>
+        <button id="btn-pin" class="icon-btn" title="窗口置顶">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+        </button>
+        <button id="btn-settings" class="icon-btn" title="设置 (Ctrl+,)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 悬浮页内搜索栏 -->
+    <div id="search-bar" class="search-bar hidden">
+      <input id="search-input" type="text" placeholder="搜索文档内容..." autocomplete="off" />
+      <span id="search-count" class="search-count">0/0</span>
+      <button id="search-prev" class="mini-btn" title="上一个 (Shift+Enter)">↑</button>
+      <button id="search-next" class="mini-btn" title="下一个 (Enter)">↓</button>
+      <button id="search-close" class="mini-btn" title="关闭 (Esc)">×</button>
+    </div>
+
+    <!-- 主内容区 -->
+    <main class="workspace">
+      <!-- 左侧栏：目录大纲 / 文件夹文件树 -->
+      <aside id="toc-panel" class="toc-panel hidden">
+        <div class="sidebar-tabs">
+          <button id="side-tab-toc" class="side-tab active">目录大纲</button>
+          <button id="side-tab-files" class="side-tab">文件夹</button>
+        </div>
+        <nav id="toc-list" class="toc-list"></nav>
+        <div id="files-list" class="files-list hidden"></div>
+      </aside>
+
+      <!-- 按需轻量编辑区（默认隐藏，Ctrl+E 开启） -->
+      <section id="editor-pane" class="editor-pane hidden">
+        <div class="editor-bar">
+          <span class="editor-label">轻量源码编辑</span>
+          <div class="editor-actions">
+            <span id="editor-dirty" class="dirty-badge hidden">未保存</span>
+            <button id="btn-save" class="primary-mini-btn" title="保存 (Ctrl+S)">保存</button>
+          </div>
+        </div>
+        <textarea id="editor-textarea" spellcheck="false" placeholder="在此编辑 Markdown 源码..."></textarea>
+      </section>
+
+      <!-- 阅读渲染区 -->
+      <section id="viewer-pane" class="viewer-pane">
+        <!-- 欢迎页：方案 C 杂志书架卡片（默认隐藏，避免带文件启动时闪现） -->
+        <div id="welcome-view" class="welcome-view hidden">
+          <div class="welcome-shelf-wrap">
+            <div class="shelf-header">
+              <div class="shelf-brand">
+                <div class="welcome-logo"><img src="./markin-icon.png" alt="MarkIn" /></div>
+                <div>
+                  <h1>瞬阅 MarkIn</h1>
+                  <p class="welcome-sub">常驻后台 · 毫秒阅读 Markdown</p>
+                </div>
+              </div>
+              <div class="shelf-actions">
+                <button id="welcome-guide" class="secondary-btn">使用指南</button>
+                <button id="welcome-open" class="primary-btn">打开文件 <kbd class="btn-kbd">Ctrl+O</kbd></button>
+              </div>
+            </div>
+
+            <div id="recent-shelf" class="recent-shelf"></div>
+
+            <div class="shelf-shortcuts">
+              <span><kbd>Ctrl+E</kbd> 轻量编辑</span>
+              <span><kbd>Ctrl+B</kbd> 大纲 / 文件夹</span>
+              <span><kbd>Ctrl+F</kbd> 页内搜索</span>
+              <span><kbd>F11</kbd> 专注全屏</span>
+              <span><kbd>Ctrl+,</kbd> 设置</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 外部打开文档时的专属骨架屏加载页（避免带文件打开时闪现启动页） -->
+        <div id="loading-view" class="loading-view hidden" role="status" aria-live="polite">
+          <div class="loading-shell">
+            <div class="loading-pill">
+              <img src="./markin-icon.png" alt="MarkIn" class="loading-logo" />
+              <div class="loading-meta">
+                <div class="loading-title">正在打开文档<span id="loading-file" class="loading-file"></span></div>
+                <div class="loading-bar-track"><span class="loading-bar-thumb"></span></div>
+              </div>
+            </div>
+            <div class="loading-skeleton" aria-hidden="true">
+              <div class="skel skel-h1"></div>
+              <div class="skel-group">
+                <div class="skel skel-line w-100"></div>
+                <div class="skel skel-line w-92"></div>
+                <div class="skel skel-line w-74"></div>
+              </div>
+              <div class="skel skel-h2"></div>
+              <div class="skel skel-code"></div>
+              <div class="skel-group">
+                <div class="skel skel-line w-96"></div>
+                <div class="skel skel-line w-82"></div>
+                <div class="skel skel-line w-60"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 文档渲染容器 -->
+        <article id="markdown-body" class="markdown-body hidden"></article>
+      </section>
+    </main>
+
+    <!-- 专注全屏模式退出浮标 -->
+    <button id="focus-exit-btn" class="focus-exit-btn hidden" title="退出专注阅读 (F11 / Esc)">退出专注阅读 (F11)</button>
+
+    <!-- 底部极简状态栏 -->
+    <footer class="statusbar">
+      <div class="status-left">
+        <span id="status-path" class="status-path" title="点击在资源管理器中定位">未打开文件</span>
+      </div>
+      <div class="status-right">
+        <span id="status-words"></span>
+        <span id="status-readtime"></span>
+        <span id="status-progress"></span>
+        <span id="status-updated"></span>
+        <span id="status-zoom" class="status-clickable" title="点击重置缩放 (Ctrl+0)">100%</span>
+      </div>
+    </footer>
+
+    <!-- 现代设置弹窗 -->
+    <div id="settings-overlay" class="settings-overlay hidden">
+      <div class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="settings-header">
+          <div class="settings-title-wrap">
+            <div class="settings-badge"><img src="./markin-icon.png" alt="MarkIn" /></div>
+            <div>
+              <h2 id="settings-title">MarkIn 设置</h2>
+              <p class="settings-subtitle">个性化你的轻量 Markdown 阅读体验</p>
+            </div>
+          </div>
+          <button id="settings-close" class="icon-btn" title="关闭 (Esc)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <div class="settings-body">
+          <!-- 分组 1：外观与阅读 -->
+          <div class="settings-group">
+            <div class="settings-group-title">外观与阅读</div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">界面主题</div>
+                <div class="settings-desc">同步应用标题栏、托盘右键菜单与代码高亮配色</div>
+              </div>
+              <div id="seg-theme" class="segmented">
+                <button data-value="system">跟随系统</button>
+                <button data-value="light">亮色</button>
+                <button data-value="dark">暗黑</button>
+              </div>
+            </div>
+
+            <div class="settings-row settings-row-stack">
+              <div class="settings-info">
+                <div class="settings-label">Markdown 排版主题（主流开源官方样式）</div>
+                <div class="settings-desc">GitHub 原生支持亮/暗双模式；社区主题采用原生纸张卡片呈现</div>
+              </div>
+              <div id="seg-preset" class="preset-grid">
+                <button class="preset-chip" data-value="github"><i class="dot" style="background:#24292f"></i>GitHub 官方</button>
+                <button class="preset-chip" data-value="juejin"><i class="dot" style="background:#1e80ff"></i>掘金经典</button>
+                <button class="preset-chip" data-value="vuepress"><i class="dot" style="background:#3eaf7c"></i>VuePress</button>
+                <button class="preset-chip" data-value="smartblue"><i class="dot" style="background:#135ce0"></i>SmartBlue</button>
+                <button class="preset-chip" data-value="channing-cyan"><i class="dot" style="background:#009a61"></i>Channing Cyan</button>
+                <button class="preset-chip" data-value="newsprint"><i class="dot" style="background:#b5a990"></i>Newsprint 印刷</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">阅读版心宽度</div>
+                <div class="settings-desc">控制正文最大排版宽度</div>
+              </div>
+              <div id="seg-width" class="segmented">
+                <button data-value="cozy">舒适</button>
+                <button data-value="standard">标准</button>
+                <button data-value="wide">宽屏</button>
+                <button data-value="full">铺满</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">字号缩放</div>
+                <div class="settings-desc">也可使用 Ctrl + / - / 0 快捷调整</div>
+              </div>
+              <div class="zoom-control">
+                <input id="set-zoom" type="range" min="70" max="180" step="10" value="100" />
+                <span id="set-zoom-val" class="zoom-val">100%</span>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">默认显示目录大纲</div>
+                <div class="settings-desc">在窗口左侧展示文档标题导航</div>
+              </div>
+              <label class="switch">
+                <input id="set-show-toc" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">点击目录平滑滚动动画</div>
+                <div class="settings-desc">开启后点击大纲标题平滑移动，关闭则直接无动画瞬跳</div>
+              </div>
+              <label class="switch">
+                <input id="set-smooth-toc" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">首次打开文档时自适应窗口宽高</div>
+                <div class="settings-desc">根据文档篇幅、表格或图表宽度自动调整合适窗口尺寸</div>
+              </div>
+              <label class="switch">
+                <input id="set-auto-fit" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 分组 2：常驻与系统集成 -->
+          <div class="settings-group">
+            <div class="settings-group-title">常驻与系统集成</div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">在系统托盘显示图标</div>
+                <div class="settings-desc">关闭后隐藏右下角托盘图标，点击窗口关闭将直接退出程序</div>
+              </div>
+              <label class="switch">
+                <input id="set-show-tray" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">关闭窗口时最小化到托盘</div>
+                <div class="settings-desc">保持后台常驻，下次打开 .md 文档毫秒唤起</div>
+              </div>
+              <label class="switch">
+                <input id="set-minimize-tray" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">开机静默自启</div>
+                <div class="settings-desc">登录 Windows 后自动驻留系统托盘，不弹窗打扰</div>
+              </div>
+              <label class="switch">
+                <input id="set-auto-start" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">注册 Markdown 打开方式</div>
+                <div class="settings-desc">将 MarkIn 加入 .md 和 .markdown 的打开方式，保留现有默认应用。可在 Windows 中自行选择默认应用。</div>
+              </div>
+              <label class="switch">
+                <input id="set-file-assoc" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 分组 3：文件与行为 -->
+          <div class="settings-group">
+            <div class="settings-group-title">文件与行为</div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">外部修改自动热重载</div>
+                <div class="settings-desc">其他编辑器保存当前文档时自动无闪烁刷新</div>
+              </div>
+              <label class="switch">
+                <input id="set-auto-reload" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">窗口始终置顶</div>
+                <div class="settings-desc">方便对照文档写代码或查资料</div>
+              </div>
+              <label class="switch">
+                <input id="set-pin" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">最近打开记录</div>
+                <div id="set-recent-desc" class="settings-desc">当前已保存 0 条记录</div>
+              </div>
+              <button id="btn-clear-recent" class="ghost-btn">清空记录</button>
+            </div>
+          </div>
+
+          <!-- 分组 4：版本与更新 -->
+          <div class="settings-group">
+            <div class="settings-group-title">版本与更新</div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">启动时自动检查更新</div>
+                <div class="settings-desc">每 24 小时后台静默检查一次 GitHub Releases，发现新版温和提醒</div>
+              </div>
+              <label class="switch">
+                <input id="set-auto-update" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-label">检查新版本</div>
+                <div id="set-update-desc" class="settings-desc">从 GitHub（renwuai/MarkIn）检查并安全校验更新</div>
+              </div>
+              <button id="btn-check-update" class="ghost-btn">检查更新</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-footer">
+          <span id="settings-version">瞬阅 MarkIn v0.2.0 · MITNC-1.0</span>
+          <span class="settings-hint">按 Esc 关闭</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 轻提示 -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <!-- 首屏加载 DOMPurify、marked 和 app.js。高亮、公式与图表按需加载。 -->
+  <script src="./vendor/purify.min.js"></script>
+  <script src="./vendor/marked.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

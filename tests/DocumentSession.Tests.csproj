@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\AtomicFile.cs" />
+    <Compile Include="..\DocumentSession.cs" />
+    <Compile Include="..\DocumentAccess.cs" />
+    <Compile Include="DocumentSessionTests.cs" />
+  </ItemGroup>
+</Project>

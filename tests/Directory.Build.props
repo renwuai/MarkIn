@@ -1,0 +1,7 @@
+<Project>
+  <!-- 将测试编译中间文件与 MarkIn 主项目分开，避免还原时覆盖主项目依赖。 -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\.temp\tests\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)..\.temp\tests\bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

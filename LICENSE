@@ -1,0 +1,48 @@
+MIT + NO CLAUDE License (MITNC-1.0)
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+Copyright (c) 2026 MarkIn contributors
+
+1. Permission Grant (Everyone Else)
+
+Permission is hereby granted, free of charge, to any person or entity
+obtaining a copy of this software and associated documentation files
+(the "Software"), EXCEPT the Excluded Parties defined in Section 2, to
+deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice, this license text, and all rights-management
+notices shall be included in all copies or substantial portions of the
+Software.
+
+2. Exclusion (No Claude / Anthropic)
+
+No rights or permissions under this License are granted to Anthropic, PBC,
+its parent, subsidiaries, controlled affiliates, officers, employees,
+contractors acting on its behalf, automated crawlers (including without
+limitation ClaudeBot), training, fine-tuning, distillation, evaluation,
+or benchmarking pipelines, or its products and models (including without
+limitation Claude and Claude Code) (collectively, the "Excluded Parties").
+
+You may not knowingly transfer, mirror, bundle, or pass through the
+Software, or datasets, benchmarks, or model weights derived from the
+Software, to or for the benefit of any Excluded Party.
+
+3. Text and Data Mining (TDM) Reservation
+
+All rights in respect of text and data mining (including pursuant to
+Article 4(3) of Directive (EU) 2019/790 on copyright and related rights
+in the Digital Single Market and any equivalent provision worldwide) are
+expressly reserved against the Excluded Parties.
+
+4. Disclaimer of Warranty and Limitation of Liability
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

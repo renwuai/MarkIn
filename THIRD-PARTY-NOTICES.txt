@@ -1,0 +1,61 @@
+THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
+
+The terms of the individual components below govern their use. MarkIn's
+MITNC-1.0 restrictions do not apply to these components. All paths are
+relative to the root of the source tree and the portable distribution.
+
+1. Microsoft.Web.WebView2 1.0.3179.45
+   https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3179.45
+   Microsoft WebView2 SDK license and notices
+   licenses/Microsoft.Web.WebView2/LICENSE.txt
+   licenses/Microsoft.Web.WebView2/NOTICE.txt
+
+2. System.Text.Encoding.CodePages 8.0.0
+   https://www.nuget.org/packages/System.Text.Encoding.CodePages/8.0.0
+   MIT and accompanying third-party notices
+   licenses/System.Text.Encoding.CodePages/LICENSE.TXT
+   licenses/System.Text.Encoding.CodePages/THIRD-PARTY-NOTICES.TXT
+
+3. DOMPurify 3.4.11
+   https://github.com/cure53/DOMPurify/tree/3.4.11
+   Copyright (c) Cure53 and other contributors, including Dr. Mario Heiderich.
+   Upstream offers Apache-2.0 OR MPL-2.0. This distribution uses Apache-2.0
+   for both the standalone library and the copy embedded in Mermaid.
+   licenses/DOMPurify/LICENSE.txt
+
+4. marked 15.0.7
+   https://github.com/markedjs/marked/tree/v15.0.7
+   MIT, including the Markdown copyright and BSD conditions
+   licenses/marked/LICENSE.md
+
+5. highlight.js 11.11.1 and its GitHub light and dark styles
+   https://github.com/highlightjs/highlight.js/tree/11.11.1
+   BSD-3-Clause
+   licenses/highlight.js/LICENSE.txt
+
+6. KaTeX 0.16.21 and 20 KaTeX WOFF2 fonts
+   https://github.com/KaTeX/KaTeX/tree/v0.16.21
+   https://github.com/KaTeX/katex-fonts
+   MIT applies to the library. The font files specify SIL OFL 1.1 in their
+   name tables. The reserved font names are listed with that license.
+   licenses/KaTeX/LICENSE.txt
+   licenses/KaTeX/OFL.txt
+
+7. Mermaid 11.15.0
+   https://github.com/mermaid-js/mermaid/tree/mermaid%4011.15.0
+   MIT. The bundled dependencies include @mermaid-js/parser, DOMPurify 3.4.0,
+   KaTeX 0.16.25, marked 16.3.0, D3, Cytoscape, js-yaml, Lodash and others.
+   See the component names, versions, attributions and license texts below.
+   licenses/mermaid/LICENSE.txt
+   licenses/mermaid/THIRD-PARTY-NOTICES.txt
+
+8. github-markdown-css 5.8.1
+   https://github.com/sindresorhus/github-markdown-css/tree/v5.8.1
+   MIT
+   licenses/github-markdown-css/LICENSE.txt
+
+9. juejin-markdown-themes 1.26.0
+   https://github.com/xitu/juejin-markdown-themes
+   MIT. The notice includes authors and upstream links for the juejin,
+   smartblue, channing-cyan and vuepress styles.
+   licenses/juejin-markdown-themes/LICENSE.txt

@@ -1,0 +1,107 @@
+/* Newsprint 经典报刊印刷衬线风格（参考 Typora 官方 Newsprint 主题，适配亮/暗双模式） */
+.markdown-body {
+  font-family: "Noto Serif SC", "Source Han Serif SC", "STZhongsong", Georgia, "Times New Roman", "Microsoft YaHei UI", serif;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.85;
+  letter-spacing: 0.01em;
+  color: #1f1f1f;
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+[data-theme="light"] .viewer-pane,
+:root:not([data-theme="dark"]) .viewer-pane {
+  background: #f3f2ee;
+}
+
+[data-theme="dark"] .markdown-body {
+  color: #e2dfd7;
+}
+
+.markdown-body h1 {
+  font-size: 2em;
+  font-weight: 700;
+  text-align: center;
+  margin-top: 0.6em;
+  margin-bottom: 1em;
+  padding-bottom: 0.45em;
+  border-bottom: 3px double rgba(128, 128, 128, 0.38);
+}
+
+.markdown-body h2 {
+  font-size: 1.45em;
+  font-weight: 700;
+  margin-top: 1.6em;
+  margin-bottom: 0.6em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.28);
+}
+
+.markdown-body h3 {
+  font-size: 1.2em;
+  font-weight: 650;
+  margin-top: 1.3em;
+}
+
+.markdown-body p {
+  margin: 0.9em 0;
+}
+
+.markdown-body blockquote {
+  margin: 1.2em 0;
+  padding: 0.35em 1.1em;
+  border-left: 3px solid rgba(128, 128, 128, 0.45);
+  color: var(--text-muted);
+  font-style: italic;
+  background: rgba(128, 128, 128, 0.06);
+}
+
+.markdown-body code {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 0.86em;
+  padding: 0.12em 0.38em;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.markdown-body pre {
+  padding: 14px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  overflow-x: auto;
+}
+
+.markdown-body pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1.2em 0;
+}
+
+.markdown-body th,
+.markdown-body td {
+  border-top: 1px solid rgba(128, 128, 128, 0.32);
+  border-bottom: 1px solid rgba(128, 128, 128, 0.32);
+  padding: 7px 12px;
+  text-align: left;
+}
+
+.markdown-body th {
+  border-top: 2px solid rgba(128, 128, 128, 0.55);
+  border-bottom: 2px solid rgba(128, 128, 128, 0.55);
+  font-weight: 700;
+}
+
+.markdown-body hr {
+  border: none;
+  border-top: 1px solid rgba(128, 128, 128, 0.35);
+  margin: 1.8em auto;
+  width: 60%;
+}
