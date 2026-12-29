@@ -36,28 +36,144 @@
   --scroll-thumb-hover: rgba(148, 163, 184, 0.45);
 }
 
-/* 社区亮色主题在暗黑界面下以干净纸张卡片呈现，并重置局部亮色变量确保表头与文字高对比度 */
-[data-light-md-theme="true"] .markdown-body {
-  --bg: #ffffff;
-  --bg-subtle: #f6f8fa;
-  --bg-elevated: #f1f5f9;
-  --border: #e5e7eb;
-  --text: #1f2328;
-  --text-muted: #57606a;
-  --code-bg: #f6f8fa;
-  color: #1f2328;
-}
-
-[data-theme="dark"][data-light-md-theme="true"] .markdown-body {
-  background: #ffffff;
-  padding: 28px 36px;
-  border-radius: 12px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
-}
-
 /* GitHub 官方样式容器背景透明融入 MarkIn 壳体 */
 [data-preset="github"] .markdown-body {
   background: transparent !important;
+}
+
+/* 清理 Channing Cyan / SmartBlue 社区主题中不透明 PNG 装饰贴图与冗余伪元素（亮/暗双模式均保持清爽） */
+[data-preset="channing-cyan"] .markdown-body h1::before,
+[data-preset="channing-cyan"] .markdown-body h1::after,
+[data-preset="channing-cyan"] .markdown-body h2::before,
+[data-preset="channing-cyan"] .markdown-body h2::after,
+[data-preset="channing-cyan"] .markdown-body h3::before,
+[data-preset="channing-cyan"] .markdown-body h3::after,
+[data-preset="channing-cyan"] .markdown-body figcaption::before,
+[data-preset="channing-cyan"] .markdown-body pre::before,
+[data-preset="channing-cyan"] .markdown-body strong::before,
+[data-preset="channing-cyan"] .markdown-body strong::after,
+[data-preset="smartblue"] .markdown-body h1::before {
+  content: none !important;
+  display: none !important;
+  background: none !important;
+}
+
+[data-preset="channing-cyan"] .markdown-body :is(h1, h2, h3) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  text-align: left !important;
+  background: transparent !important;
+}
+
+[data-preset="channing-cyan"] .markdown-body h1 {
+  border-bottom: 2px solid rgba(0, 154, 97, 0.35) !important;
+  padding-bottom: 8px !important;
+}
+
+[data-preset="channing-cyan"] .markdown-body h2 {
+  border-bottom: 1px solid rgba(0, 154, 97, 0.25) !important;
+  padding-bottom: 6px !important;
+}
+
+[data-preset="channing-cyan"] .markdown-body pre {
+  box-shadow: none !important;
+}
+
+/* 社区与印刷排版主题的暗黑模式深度适配（仅屏幕生效，打印/导出 PDF 仍保持白底） */
+@media screen {
+  [data-theme="dark"][data-preset="juejin"] .markdown-body,
+  [data-theme="dark"][data-preset="vuepress"] .markdown-body,
+  [data-theme="dark"][data-preset="smartblue"] .markdown-body,
+  [data-theme="dark"][data-preset="channing-cyan"] .markdown-body,
+  [data-theme="dark"][data-preset="newsprint"] .markdown-body {
+    background: transparent !important;
+    color: #dbe3ec !important;
+  }
+
+  [data-theme="dark"][data-preset="juejin"] .markdown-body { --preset-accent: #58a6ff; --preset-soft: rgba(88, 166, 255, 0.14); }
+  [data-theme="dark"][data-preset="vuepress"] .markdown-body { --preset-accent: #42d392; --preset-soft: rgba(66, 211, 146, 0.13); }
+  [data-theme="dark"][data-preset="smartblue"] .markdown-body { --preset-accent: #60a5fa; --preset-soft: rgba(96, 165, 250, 0.14); }
+  [data-theme="dark"][data-preset="channing-cyan"] .markdown-body { --preset-accent: #34d399; --preset-soft: rgba(52, 211, 153, 0.13); }
+  [data-theme="dark"][data-preset="newsprint"] .markdown-body { --preset-accent: #d6b88d; --preset-soft: rgba(214, 184, 141, 0.14); color: #e4dfd5 !important; }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body :is(h1, h2, h3, h4, h5, h6) {
+    color: #f0f6fc !important;
+    border-color: #2e3440 !important;
+    background: transparent !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body :is(h1, h2) {
+    color: var(--preset-accent) !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body :is(p, li, strong, em, span, dt, dd) {
+    color: inherit;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body strong {
+    color: #f3f6fa !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body a {
+    color: var(--preset-accent) !important;
+    border-bottom-color: rgba(148, 163, 184, 0.35) !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body blockquote {
+    background: var(--preset-soft) !important;
+    border-left: 4px solid var(--preset-accent) !important;
+    color: #c2ccd8 !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body code:not(pre code) {
+    background: #232833 !important;
+    color: #f0b67f !important;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body pre {
+    background: #1b2028 !important;
+    border: 1px solid #2c323e !important;
+    color: #e6edf3 !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body pre code {
+    background: transparent !important;
+    color: #e6edf3 !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body table {
+    border-color: #2e3440 !important;
+    color: #dbe3ec !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body thead,
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body th {
+    background: #222731 !important;
+    color: #f0f6fc !important;
+    border-color: #2e3440 !important;
+  }
+
+  [data-theme="dark"][data-preset="vuepress"] .markdown-body thead,
+  [data-theme="dark"][data-preset="vuepress"] .markdown-body thead th {
+    background: #15533b !important;
+    color: #ecfdf5 !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body td {
+    background: transparent !important;
+    border-color: #2e3440 !important;
+    color: #dbe3ec !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body tr:nth-child(2n) {
+    background: rgba(255, 255, 255, 0.03) !important;
+  }
+
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body hr {
+    border-top-color: #2e3440 !important;
+    background: transparent !important;
+  }
 }
 
 /* 统一现代细滚动条（透明轨道，亮/暗模式自动融合） */
@@ -1441,6 +1557,15 @@ mark.search-hit.current {
   background: var(--bg-elevated);
 }
 
+.tree-dir-row.origin-dir {
+  background: var(--accent-soft);
+}
+
+.tree-dir-row.origin-dir .tree-dir-label {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .tree-dir-label {
   flex: 1;
   min-width: 0;
@@ -1491,6 +1616,26 @@ mark.search-hit.current {
   padding: 5px 8px;
   font-size: 11.5px;
   color: var(--text-muted);
+}
+
+.tree-large-group {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.tree-large-toggle {
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tree-large-toggle:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
 }
 
 .tree-file {

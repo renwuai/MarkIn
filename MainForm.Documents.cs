@@ -276,13 +276,26 @@ internal sealed partial class MainForm
         }
     }
 
-    private sealed record DirectEntry(string Name, string Path, bool IsDirectory);
+    private sealed record DirectEntry(string Name, string Path, bool IsDirectory, bool UnverifiedLarge = false);
     private sealed record SearchMatch(string Name, string RelativeDir, string FullPath);
+
+    private enum MarkdownPresence { Yes, No, Unknown }
+
+    private const int ProbeMaxDepth = 10;
+    private const int ProbeMaxVisitedPerDir = 2500;
+    private const int ProbeLevelBudgetMs = 1500;
+
+    // 会话级轻量缓存：避免在同一目录上下切换时重复扫描已知结果。
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarkdownPresence Presence, long Ticks)> _probeCache =
+        new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> IgnoredFolders = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".git", ".vs", ".vscode", ".idea", ".temp", "node_modules", "bin", "obj", "dist", "build",
-        "__pycache__", "target", ".gradle", "$RECYCLE.BIN", "System Volume Information"
+        ".git", ".svn", ".hg", ".vs", ".vscode", ".idea", ".temp",
+        "node_modules", "bin", "obj", "dist", "build", "out", "target",
+        "__pycache__", ".gradle", ".dart_tool", "Pods", "vendor",
+        "$RECYCLE.BIN", "System Volume Information", "Windows",
+        "Program Files", "Program Files (x86)", "ProgramData"
     };
 
     private void CancelActiveDirectorySearch()
@@ -384,7 +397,7 @@ internal sealed partial class MainForm
             if (browseGen != _directoryBrowseGeneration || openGen != _authorizedOpenTokens.Generation) return;
 
             var nodes = entries.Select(item => item.IsDirectory
-                ? (object)new { type = "dir", name = item.Name, path = item.Path, dirToken = IssueDirectoryToken(item.Path) }
+                ? (object)new { type = "dir", name = item.Name, path = item.Path, dirToken = IssueDirectoryToken(item.Path), unverifiedLarge = item.UnverifiedLarge }
                 : new { type = "file", name = item.Name, path = item.Path, token = _authorizedOpenTokens.Issue(item.Path, DirectoryBrowseOwner) }
             ).ToArray();
 
@@ -427,7 +440,7 @@ internal sealed partial class MainForm
             var parentToken = parentDir != null ? IssueDirectoryToken(parentDir) : null;
 
             var nodes = entries.Select(item => item.IsDirectory
-                ? (object)new { type = "dir", name = item.Name, path = item.Path, dirToken = IssueDirectoryToken(item.Path) }
+                ? (object)new { type = "dir", name = item.Name, path = item.Path, dirToken = IssueDirectoryToken(item.Path), unverifiedLarge = item.UnverifiedLarge }
                 : new { type = "file", name = item.Name, path = item.Path, token = _authorizedOpenTokens.Issue(item.Path, DirectoryBrowseOwner) }
             ).ToArray();
 
@@ -450,10 +463,13 @@ internal sealed partial class MainForm
         }
     }
 
-    /// <summary>只读取单个目录的直接子文件夹与直接 Markdown 文件（毫秒级，避免深层递归卡顿）。</summary>
+    /// <summary>
+    /// 读取单个目录的直接子项：对子文件夹做有预算的 BFS 快速预探测（找到第 1 个 .md 即停），
+    /// 自动隐藏确无 Markdown 的目录，并对单一子目录链条做路径合并以减少无效点击。
+    /// </summary>
     private static (List<DirectEntry> Entries, bool Truncated) ScanDirectChildren(string dir)
     {
-        var dirs = new List<DirectEntry>();
+        var rawDirs = new List<DirectoryInfo>();
         var files = new List<DirectEntry>();
         var truncated = false;
         var count = 0;
@@ -471,11 +487,11 @@ internal sealed partial class MainForm
                 break;
             }
 
-            if (item is DirectoryInfo)
+            if (item is DirectoryInfo subDir)
             {
-                if (IgnoredFolders.Contains(item.Name)) continue;
+                if (IgnoredFolders.Contains(subDir.Name)) continue;
                 count++;
-                dirs.Add(new DirectEntry(item.Name, item.FullName, true));
+                rawDirs.Add(subDir);
             }
             else if (item is FileInfo && DocumentAccess.IsMarkdown(item.Name))
             {
@@ -484,10 +500,171 @@ internal sealed partial class MainForm
             }
         }
 
-        dirs.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+        rawDirs.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
         files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
-        dirs.AddRange(files);
-        return (dirs, truncated);
+
+        var levelSw = System.Diagnostics.Stopwatch.StartNew();
+        var probed = new DirectEntry?[rawDirs.Count];
+
+        // 多线程并发探测同层子目录，兼顾精确剪枝与大目录响应速度。
+        Parallel.For(0, rawDirs.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(6, Environment.ProcessorCount) }, i =>
+        {
+            var subDir = rawDirs[i];
+            var presence = ProbeHasMarkdownCached(subDir.FullName, levelSw);
+
+            // 确无 Markdown 的目录直接隐藏。
+            if (presence == MarkdownPresence.No) return;
+
+            if (presence == MarkdownPresence.Yes && levelSw.ElapsedMilliseconds < ProbeLevelBudgetMs)
+            {
+                var (compactName, compactPath) = CompactSingleChain(subDir.Name, subDir.FullName, levelSw);
+                probed[i] = new DirectEntry(compactName, compactPath, true, UnverifiedLarge: false);
+            }
+            else
+            {
+                // 超出预算无法瞬间确认的巨型目录标记为 UnverifiedLarge，由前端折叠收纳到底部。
+                probed[i] = new DirectEntry(subDir.Name, subDir.FullName, true, UnverifiedLarge: presence == MarkdownPresence.Unknown);
+            }
+        });
+
+        var verifiedDirs = new List<DirectEntry>();
+        var largeDirs = new List<DirectEntry>();
+        foreach (var entry in probed)
+        {
+            if (entry == null) continue;
+            if (entry.UnverifiedLarge) largeDirs.Add(entry);
+            else verifiedDirs.Add(entry);
+        }
+
+        verifiedDirs.AddRange(files);
+        verifiedDirs.AddRange(largeDirs);
+        return (verifiedDirs, truncated);
+    }
+
+    private static MarkdownPresence ProbeHasMarkdownCached(string dirPath, System.Diagnostics.Stopwatch levelSw)
+    {
+        var nowTicks = DateTime.UtcNow.Ticks;
+        if (_probeCache.TryGetValue(dirPath, out var cached) && (nowTicks - cached.Ticks) < TimeSpan.FromMinutes(3).Ticks)
+        {
+            return cached.Presence;
+        }
+
+        var presence = levelSw.ElapsedMilliseconds < ProbeLevelBudgetMs
+            ? ProbeHasMarkdown(dirPath, levelSw)
+            : MarkdownPresence.Unknown;
+
+        // 只缓存明确结论（Yes / No），避免因偶发超时把未知态永久缓存。
+        if (presence != MarkdownPresence.Unknown)
+        {
+            if (_probeCache.Count > 4000) _probeCache.Clear();
+            _probeCache[dirPath] = (presence, nowTicks);
+        }
+
+        return presence;
+    }
+
+    /// <summary>BFS 快速探测目录内是否存在至少一个 Markdown 文件（命中即停，带深度/数量/总耗时护栏）。</summary>
+    private static MarkdownPresence ProbeHasMarkdown(string startDir, System.Diagnostics.Stopwatch levelSw)
+    {
+        var queue = new Queue<(string Dir, int Depth)>();
+        queue.Enqueue((startDir, 0));
+        var visited = 0;
+        var hitDepthLimit = false;
+        var options = new EnumerationOptions
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System
+        };
+
+        while (queue.Count > 0)
+        {
+            if (levelSw.ElapsedMilliseconds >= ProbeLevelBudgetMs)
+                return MarkdownPresence.Unknown;
+
+            var (currentDir, depth) = queue.Dequeue();
+            IEnumerable<FileSystemInfo> items;
+            try
+            {
+                items = new DirectoryInfo(currentDir).EnumerateFileSystemInfos("*", options);
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (var item in items)
+            {
+                visited++;
+                if (visited > ProbeMaxVisitedPerDir || levelSw.ElapsedMilliseconds >= ProbeLevelBudgetMs)
+                    return MarkdownPresence.Unknown;
+
+                if (item is FileInfo && DocumentAccess.IsMarkdown(item.Name))
+                    return MarkdownPresence.Yes;
+
+                if (item is DirectoryInfo && !IgnoredFolders.Contains(item.Name))
+                {
+                    if (depth + 1 < ProbeMaxDepth)
+                        queue.Enqueue((item.FullName, depth + 1));
+                    else
+                        hitDepthLimit = true;
+                }
+            }
+        }
+
+        return hitDepthLimit ? MarkdownPresence.Unknown : MarkdownPresence.No;
+    }
+
+    /// <summary>若目录内无直接 .md 且仅有一个含 .md 的子目录，自动折叠合并显示路径（最多 4 段）。</summary>
+    private static (string DisplayName, string TargetPath) CompactSingleChain(
+        string initialName, string initialPath, System.Diagnostics.Stopwatch levelSw)
+    {
+        var name = initialName;
+        var currentPath = initialPath;
+        var options = new EnumerationOptions
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System
+        };
+
+        for (var hop = 0; hop < 3; hop++)
+        {
+            if (levelSw.ElapsedMilliseconds >= ProbeLevelBudgetMs) break;
+
+            DirectoryInfo? onlyCandidate = null;
+            var canCompact = true;
+            try
+            {
+                foreach (var item in new DirectoryInfo(currentPath).EnumerateFileSystemInfos("*", options))
+                {
+                    if (item is FileInfo && DocumentAccess.IsMarkdown(item.Name))
+                    {
+                        canCompact = false;
+                        break;
+                    }
+                    if (item is DirectoryInfo sub && !IgnoredFolders.Contains(sub.Name))
+                    {
+                        var subPresence = ProbeHasMarkdown(sub.FullName, levelSw);
+                        if (subPresence == MarkdownPresence.No) continue;
+                        if (onlyCandidate != null || subPresence == MarkdownPresence.Unknown)
+                        {
+                            canCompact = false;
+                            break;
+                        }
+                        onlyCandidate = sub;
+                    }
+                }
+            }
+            catch
+            {
+                break;
+            }
+
+            if (!canCompact || onlyCandidate == null) break;
+            name = $"{name} / {onlyCandidate.Name}";
+            currentPath = onlyCandidate.FullName;
+        }
+
+        return (name, currentPath);
     }
 
     /// <summary>在当前根目录内按文件名/相对路径异步搜索 Markdown（带防抖取消、深度/数量/耗时护栏）。</summary>

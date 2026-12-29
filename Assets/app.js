@@ -14,6 +14,7 @@
     dirSearchTimer: null,
     pendingDirChildren: new Map(),
     lastListedRoot: '',
+    lastNavigatedFromDir: '',
     pendingImageRequests: new Map(),
     preview: null,
     exit: null,
@@ -234,19 +235,17 @@
     document.documentElement.setAttribute('data-preset', preset);
 
     const isDark = resolveDarkTheme();
+    document.documentElement.setAttribute('data-light-md-theme', 'false');
     if (preset === 'github') {
-      document.documentElement.setAttribute('data-light-md-theme', 'false');
       els.mdThemeCss.href = isDark ? './vendor/themes/github-dark.css' : './vendor/themes/github-light.css';
       els.hljsTheme.href = isDark ? './vendor/hljs-dark.css' : './vendor/hljs-light.css';
     } else if (preset === 'newsprint') {
-      document.documentElement.setAttribute('data-light-md-theme', 'false');
       els.mdThemeCss.href = './vendor/themes/newsprint.css';
       els.hljsTheme.href = isDark ? './vendor/hljs-dark.css' : './vendor/hljs-light.css';
     } else {
-      document.documentElement.setAttribute('data-light-md-theme', 'true');
       els.mdThemeCss.href = `./vendor/themes/${preset}.css`;
-      // VuePress 代码块为深色 #282c34，需搭配深色语法高亮避免低对比度
-      els.hljsTheme.href = preset === 'vuepress' ? './vendor/hljs-dark.css' : './vendor/hljs-light.css';
+      // 暗黑模式下统一使用深色语法高亮；亮色模式下 VuePress 代码块为深色 #282c34 也搭配深色高亮
+      els.hljsTheme.href = (isDark || preset === 'vuepress') ? './vendor/hljs-dark.css' : './vendor/hljs-light.css';
     }
   }
 
@@ -308,11 +307,13 @@
     post({ type: 'listDirectory', docId: active.docId, reqId });
   }
 
-  function requestDirectoryRootByToken(dirToken) {
+  function requestDirectoryRootByToken(dirToken, fromDirPath = '') {
     if (!dirToken) return;
     clearDirectorySearch(true);
     state.pendingDirChildren.clear();
+    state.lastNavigatedFromDir = fromDirPath ? fromDirPath.toLowerCase() : '';
     const reqId = ++state.dirReqId;
+    els.filesList.innerHTML = '<div class="tree-hint">正在读取目录…</div>';
     post({ type: 'listDirectoryByToken', dirToken, reqId, mode: 'root' });
   }
 
@@ -347,16 +348,29 @@
     if (!nodes || !nodes.length) {
       const empty = document.createElement('div');
       empty.className = 'tree-hint';
-      empty.textContent = '空目录或无 Markdown 文件';
+      empty.textContent = '此目录下暂无 Markdown 文件';
       container.appendChild(empty);
       return;
     }
 
+    const fromDir = state.lastNavigatedFromDir;
+    const primaryNodes = [];
+    const largeUnknownDirs = [];
     for (const node of nodes) {
+      if (node.type === 'dir' && node.unverifiedLarge) {
+        largeUnknownDirs.push(node);
+      } else {
+        primaryNodes.push(node);
+      }
+    }
+
+    const appendNode = (node, targetContainer) => {
       if (node.type === 'dir') {
         const wrap = document.createElement('div');
         const row = document.createElement('div');
-        row.className = 'tree-dir-row';
+        const nodePathLower = (node.path || '').toLowerCase();
+        const isOriginDir = Boolean(fromDir && (nodePathLower === fromDir || fromDir.startsWith(nodePathLower + '\\')));
+        row.className = `tree-dir-row${isOriginDir ? ' origin-dir' : ''}`;
 
         const label = document.createElement('div');
         label.className = 'tree-dir-label';
@@ -404,7 +418,7 @@
         row.appendChild(enterBtn);
         wrap.appendChild(row);
         wrap.appendChild(childrenBox);
-        container.appendChild(wrap);
+        targetContainer.appendChild(wrap);
       } else {
         const fileEl = document.createElement('div');
         const pathLower = (node.path || '').toLowerCase();
@@ -414,8 +428,40 @@
         fileEl.textContent = node.name;
         fileEl.title = node.path;
         fileEl.addEventListener('click', () => post({ type: 'openAuthorizedToken', token: node.token }));
-        container.appendChild(fileEl);
+        targetContainer.appendChild(fileEl);
       }
+    };
+
+    if (!primaryNodes.length && largeUnknownDirs.length) {
+      const tip = document.createElement('div');
+      tip.className = 'tree-hint';
+      tip.textContent = '当前层级未快速发现 Markdown 文件';
+      container.appendChild(tip);
+    }
+
+    for (const node of primaryNodes) {
+      appendNode(node, container);
+    }
+
+    if (largeUnknownDirs.length) {
+      const groupWrap = document.createElement('div');
+      groupWrap.className = 'tree-large-group';
+      const toggle = document.createElement('div');
+      toggle.className = 'tree-large-toggle';
+      toggle.textContent = `▸ 未完全扫描的大型目录 (${largeUnknownDirs.length})`;
+      toggle.title = '这些目录文件数量极大，未在快速扫描预算内完成检查，点开后可按需展开';
+      const groupBox = document.createElement('div');
+      groupBox.className = 'tree-children hidden';
+      toggle.addEventListener('click', () => {
+        const collapsed = groupBox.classList.toggle('hidden');
+        toggle.textContent = `${collapsed ? '▸' : '▾'} 未完全扫描的大型目录 (${largeUnknownDirs.length})`;
+      });
+      for (const node of largeUnknownDirs) {
+        appendNode(node, groupBox);
+      }
+      groupWrap.appendChild(toggle);
+      groupWrap.appendChild(groupBox);
+      container.appendChild(groupWrap);
     }
 
     if (truncated) {
@@ -440,6 +486,11 @@
 
     els.filesList.innerHTML = '';
     buildDirectoryEntries(tree.nodes || [], els.filesList, Boolean(tree.truncated));
+    const originEl = els.filesList.querySelector('.tree-dir-row.origin-dir');
+    if (originEl) {
+      originEl.scrollIntoView({ block: 'nearest' });
+    }
+    state.lastNavigatedFromDir = '';
   }
 
   function renderDirectoryChildren(msg) {
@@ -1413,7 +1464,7 @@
   els.sideTabFiles.addEventListener('click', () => switchSidebarTab('files'));
   els.btnDirUp.addEventListener('click', () => {
     if (state.directoryTree && state.directoryTree.parentToken) {
-      requestDirectoryRootByToken(state.directoryTree.parentToken);
+      requestDirectoryRootByToken(state.directoryTree.parentToken, state.directoryTree.rootPath || '');
     }
   });
   els.btnDirLocate.addEventListener('click', () => {
