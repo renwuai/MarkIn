@@ -32,7 +32,7 @@ OutputBaseFilename=MarkIn-Setup-{#AppVersion}
 SetupIconFile=..\MarkIn.ico
 UninstallDisplayIcon={app}\MarkIn.exe
 UninstallDisplayName=瞬阅 MarkIn
-Compression=lzma2/normal
+Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
@@ -68,3 +68,42 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\MarkIn.exe"; Description: "立即启动 瞬阅 MarkIn"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// 检测本机是否安装 .NET 8 Desktop Runtime (x64)，若缺失则中文提示并引导前往微软官网下载
+function HasDotNet8DesktopRuntime(): Boolean;
+var
+  FindRec: TFindRec;
+  SearchDir: String;
+begin
+  Result := False;
+  SearchDir := ExpandConstant('{pf}\dotnet\shared\Microsoft.WindowsDesktop.App\8.*');
+  if FindFirst(SearchDir, FindRec) then
+  begin
+    Result := True;
+    FindClose(FindRec);
+    Exit;
+  end;
+  SearchDir := ExpandConstant('{userpf}\..\.dotnet\shared\Microsoft.WindowsDesktop.App\8.*');
+  if FindFirst(SearchDir, FindRec) then
+  begin
+    Result := True;
+    FindClose(FindRec);
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+var
+  ErrCode: Integer;
+begin
+  Result := True;
+  if not HasDotNet8DesktopRuntime() then
+  begin
+    if MsgBox('检测到当前系统尚未安装 .NET 8 Desktop Runtime (x64)（瞬阅 MarkIn 运行环境，仅需安装一次）。' + #13#10 + #13#10 +
+              '点击「是」继续安装 MarkIn 并打开微软官方下载页，点击「否」直接继续安装。',
+              mbInformation, MB_YESNO) = IDYES then
+    begin
+      ShellExec('open', 'https://dotnet.microsoft.com/download/dotnet/8.0', '', '', SW_SHOWNORMAL, ewNoWait, ErrCode);
+    end;
+  end;
+end;

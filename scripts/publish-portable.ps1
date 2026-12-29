@@ -1,4 +1,4 @@
-﻿# 自包含独立版已内置 .NET 8 桌面运行时（仅依赖系统 WebView2）。先验证许可，再替换发布目录和 ZIP。
+﻿# 便携版依赖 .NET 8 桌面运行时与 WebView2。先验证许可，再替换发布目录和 ZIP。
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $dotnet = Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'
@@ -83,7 +83,7 @@ $outDir = Join-Path $releaseDir $baseName
 $zipPath = "$outDir.zip"
 $stage = Join-Path $releaseDir ("stage-" + [guid]::NewGuid().ToString('N'))
 
-& $dotnet publish $project -c Release -r win-x64 --self-contained true `
+& $dotnet publish $project -c Release -r win-x64 --self-contained false `
     -p:PublishSingleFile=false `
     -p:PublishReadyToRun=true `
     -p:DebugSymbols=false -p:DebugType=None `

@@ -39,9 +39,9 @@
 
 ## 安装与使用
 
-- **系统要求**：Windows 10 / 11 (x64)，内置 .NET 8 运行时**开箱即用**（无需手动安装 .NET；仅复用系统自带的 Microsoft Edge WebView2 Runtime）
-- **推荐普通用户**：前往 [Releases](https://github.com/renwuai/MarkIn/releases) 下载 `MarkIn-Setup-x.y.z.exe` 安装程序，双击免管理员自动安装并创建快捷方式、注册 `.md` 打开方式。
-- **便携版用户**：完整解压 `MarkIn-x.y.z-win-x64.zip` 后运行 `MarkIn.exe`；若移动了便携目录，请在设置中重新开关「开机自启」或「注册 `.md` 打开方式」以更新路径。
+- **系统要求**：Windows 10 / 11 (x64)，需 [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0) 与 Microsoft Edge WebView2 Runtime（Win11 及多数 Win10 已内置）
+- **推荐普通用户**：前往 [Releases](https://github.com/renwuai/MarkIn/releases) 下载 `MarkIn-Setup-x.y.z.exe` 安装程序（约 3.7 MB），安装时会自动检测 `.NET 8` 运行环境，若缺失将直接中文引导前往微软官网下载。
+- **便携版用户**：完整解压 `MarkIn-x.y.z-win-x64.zip`（约 2.4 MB）后运行 `MarkIn.exe`（若缺少 `.NET 8` 环境，启动时系统会自动弹窗引导下载）；若移动了便携目录，请在设置中重新开关「开机自启」或「注册 `.md` 打开方式」以更新路径。
 
 ## 本地开发与打包
 
