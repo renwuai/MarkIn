@@ -24,7 +24,6 @@ internal sealed partial class MainForm : Form
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int SwRestore = 9;
     private const int MaxPastedImageBytes = 10 * 1024 * 1024;
-    private const int MaxDirectoryNodes = 300;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -48,8 +47,20 @@ internal sealed partial class MainForm : Form
     private NativeLoadingOverlay? _loadingOverlay;
 
     // 宿主授权状态：所有前端读写操作均通过宿主签发的 docId / token 校验
+    private const string DirectoryBrowseOwner = "__dir_browse__";
+    private const int MaxDirectoryItemsPerLevel = 500;
+    private const int MaxSearchDepth = 6;
+    private const int MaxSearchResults = 200;
+    private const int MaxSearchVisited = 8000;
+    private const int SearchTimeoutMs = 1500;
+
     private readonly Dictionary<string, DocumentSession> _sessions = new(StringComparer.Ordinal);
     private readonly OpenTokens _authorizedOpenTokens = new();
+    private readonly Dictionary<string, string> _directoryTokens = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _directoryTokenByPath = new(StringComparer.OrdinalIgnoreCase);
+    private string? _currentBrowseRoot;
+    private long _directoryBrowseGeneration;
+    private CancellationTokenSource? _dirSearchCts;
     private readonly Dictionary<string, FileSystemWatcher> _watchers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CancellationTokenSource> _reloadTimers = new(StringComparer.Ordinal);
     private readonly HashSet<string> _unavailable = new(StringComparer.Ordinal);
@@ -388,8 +399,33 @@ internal sealed partial class MainForm : Form
                         dirDocProp.GetString() is string dirDocId)
                     {
                         var reqId = root.TryGetProperty("reqId", out var reqProp) && reqProp.TryGetInt32(out var r) ? r : 0;
-                        _ = SendDirectoryTreeAsync(dirDocId, reqId);
+                        _ = SendDirectoryRootForDocAsync(dirDocId, reqId);
                     }
+                    break;
+
+                case "listDirectoryByToken":
+                    if (root.TryGetProperty("dirToken", out var dirTokenProp) &&
+                        dirTokenProp.GetString() is string dirToken)
+                    {
+                        var reqId = root.TryGetProperty("reqId", out var reqProp) && reqProp.TryGetInt32(out var r) ? r : 0;
+                        var mode = root.TryGetProperty("mode", out var modeProp) ? modeProp.GetString() ?? "children" : "children";
+                        _ = SendDirectoryByTokenAsync(dirToken, reqId, mode);
+                    }
+                    break;
+
+                case "searchDirectory":
+                    if (root.TryGetProperty("rootToken", out var searchRootProp) &&
+                        searchRootProp.GetString() is string searchRootToken &&
+                        root.TryGetProperty("query", out var queryProp) &&
+                        queryProp.GetString() is string searchQuery)
+                    {
+                        var reqId = root.TryGetProperty("reqId", out var reqProp) && reqProp.TryGetInt32(out var r) ? r : 0;
+                        _ = SearchDirectoryAsync(searchRootToken, searchQuery, reqId);
+                    }
+                    break;
+
+                case "cancelDirectorySearch":
+                    CancelActiveDirectorySearch();
                     break;
 
                 case "openRelativeFile":

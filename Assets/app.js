@@ -9,6 +9,10 @@
     renderSeq: 0,
     saveSeq: 0,
     dirReqId: 0,
+    dirChildReqId: 0,
+    dirSearchReqId: 0,
+    dirSearchTimer: null,
+    pendingDirChildren: new Map(),
     lastListedRoot: '',
     pendingImageRequests: new Map(),
     preview: null,
@@ -47,7 +51,13 @@
     tabsBar: document.getElementById('tabs-bar'),
     tocPanel: document.getElementById('toc-panel'),
     tocList: document.getElementById('toc-list'),
+    filesPane: document.getElementById('files-pane'),
     filesList: document.getElementById('files-list'),
+    filesSearchResults: document.getElementById('files-search-results'),
+    btnDirUp: document.getElementById('btn-dir-up'),
+    btnDirLocate: document.getElementById('btn-dir-locate'),
+    dirRootName: document.getElementById('dir-root-name'),
+    dirSearchInput: document.getElementById('dir-search-input'),
     sideTabToc: document.getElementById('side-tab-toc'),
     sideTabFiles: document.getElementById('side-tab-files'),
     editorPane: document.getElementById('editor-pane'),
@@ -246,15 +256,77 @@
     els.btnFocus.classList.toggle('active', state.focusMode);
   }
 
+  function resetDirectoryView() {
+    clearTimeout(state.dirSearchTimer);
+    state.dirSearchTimer = null;
+    state.dirReqId++;
+    state.dirChildReqId++;
+    state.dirSearchReqId++;
+    state.pendingDirChildren.clear();
+    state.directoryTree = null;
+    state.lastListedRoot = '';
+    els.dirRootName.textContent = '未打开文件夹';
+    els.dirRootName.title = '';
+    els.btnDirUp.disabled = true;
+    els.btnDirLocate.disabled = !getActiveTab();
+    els.dirSearchInput.value = '';
+    els.filesList.innerHTML = '';
+    els.filesSearchResults.innerHTML = '';
+    els.filesSearchResults.classList.add('hidden');
+    els.filesList.classList.remove('hidden');
+  }
+
+  function clearDirectorySearch(notifyHost = true) {
+    clearTimeout(state.dirSearchTimer);
+    state.dirSearchTimer = null;
+    state.dirSearchReqId++;
+    if (els.dirSearchInput.value) els.dirSearchInput.value = '';
+    els.filesSearchResults.innerHTML = '';
+    els.filesSearchResults.classList.add('hidden');
+    els.filesList.classList.remove('hidden');
+    if (notifyHost) post({ type: 'cancelDirectorySearch' });
+  }
+
+  function syncDirectoryActiveHighlight() {
+    const active = getActiveTab();
+    const activePathLower = active ? active.path.toLowerCase() : '';
+    els.btnDirLocate.disabled = !active;
+    els.filesList.querySelectorAll('.tree-file').forEach((el) => {
+      el.classList.toggle('active', Boolean(activePathLower && el.dataset.path === activePathLower));
+    });
+    els.filesSearchResults.querySelectorAll('.dir-search-item').forEach((el) => {
+      el.classList.toggle('active', Boolean(activePathLower && el.dataset.path === activePathLower));
+    });
+  }
+
+  function requestDirectoryForActiveDoc() {
+    const active = getActiveTab();
+    if (!active) return;
+    clearDirectorySearch(true);
+    state.pendingDirChildren.clear();
+    const reqId = ++state.dirReqId;
+    post({ type: 'listDirectory', docId: active.docId, reqId });
+  }
+
+  function requestDirectoryRootByToken(dirToken) {
+    if (!dirToken) return;
+    clearDirectorySearch(true);
+    state.pendingDirChildren.clear();
+    const reqId = ++state.dirReqId;
+    post({ type: 'listDirectoryByToken', dirToken, reqId, mode: 'root' });
+  }
+
   function requestDirectoryIfNeeded(force = false) {
     if (!state.settings.showToc || state.sidebarTab !== 'files') return;
     const active = getActiveTab();
+    els.btnDirLocate.disabled = !active;
+    // 已有锁定根目录时不再随文档切换跳目录，仅更新高亮；仅首次打开或显式定位时才切换根目录。
+    if (!force && state.directoryTree && state.directoryTree.rootToken) {
+      syncDirectoryActiveHighlight();
+      return;
+    }
     if (!active) return;
-    const rootDir = active.path.replace(/[\\/][^\\/]+$/, '');
-    if (!force && rootDir.toLowerCase() === state.lastListedRoot.toLowerCase()) return;
-    state.lastListedRoot = rootDir;
-    const reqId = ++state.dirReqId;
-    post({ type: 'listDirectory', docId: active.docId, reqId });
+    requestDirectoryForActiveDoc();
   }
 
   function switchSidebarTab(tabName) {
@@ -262,60 +334,193 @@
     els.sideTabToc.classList.toggle('active', tabName === 'toc');
     els.sideTabFiles.classList.toggle('active', tabName === 'files');
     els.tocList.classList.toggle('hidden', tabName !== 'toc');
-    els.filesList.classList.toggle('hidden', tabName !== 'files');
+    els.filesPane.classList.toggle('hidden', tabName !== 'files');
     if (tabName === 'files') {
-      requestDirectoryIfNeeded(true);
+      requestDirectoryIfNeeded(false);
+    }
+  }
+
+  function buildDirectoryEntries(nodes, container, truncated) {
+    const activeTab = getActiveTab();
+    const activePathLower = activeTab ? activeTab.path.toLowerCase() : '';
+
+    if (!nodes || !nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'tree-hint';
+      empty.textContent = '空目录或无 Markdown 文件';
+      container.appendChild(empty);
+      return;
+    }
+
+    for (const node of nodes) {
+      if (node.type === 'dir') {
+        const wrap = document.createElement('div');
+        const row = document.createElement('div');
+        row.className = 'tree-dir-row';
+
+        const label = document.createElement('div');
+        label.className = 'tree-dir-label';
+        label.textContent = `▸ ${node.name}`;
+        label.title = node.path || node.name;
+
+        const enterBtn = document.createElement('button');
+        enterBtn.className = 'tree-dir-enter';
+        enterBtn.type = 'button';
+        enterBtn.textContent = '→';
+        enterBtn.title = `进入「${node.name}」设为根目录`;
+        enterBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          requestDirectoryRootByToken(node.dirToken);
+        });
+
+        const childrenBox = document.createElement('div');
+        childrenBox.className = 'tree-children hidden';
+        let loaded = false;
+        let loading = false;
+
+        label.addEventListener('click', () => {
+          const willOpen = childrenBox.classList.contains('hidden');
+          if (willOpen) {
+            childrenBox.classList.remove('hidden');
+            label.textContent = `▾ ${node.name}`;
+            if (!loaded && !loading) {
+              loading = true;
+              childrenBox.innerHTML = '<div class="tree-hint">加载中…</div>';
+              const reqId = ++state.dirChildReqId;
+              state.pendingDirChildren.set(reqId, {
+                dirToken: node.dirToken,
+                box: childrenBox,
+                onDone: () => { loaded = true; loading = false; }
+              });
+              post({ type: 'listDirectoryByToken', dirToken: node.dirToken, reqId, mode: 'children' });
+            }
+          } else {
+            childrenBox.classList.add('hidden');
+            label.textContent = `▸ ${node.name}`;
+          }
+        });
+
+        row.appendChild(label);
+        row.appendChild(enterBtn);
+        wrap.appendChild(row);
+        wrap.appendChild(childrenBox);
+        container.appendChild(wrap);
+      } else {
+        const fileEl = document.createElement('div');
+        const pathLower = (node.path || '').toLowerCase();
+        const isActive = Boolean(activePathLower && pathLower === activePathLower);
+        fileEl.className = `tree-file${isActive ? ' active' : ''}`;
+        fileEl.dataset.path = pathLower;
+        fileEl.textContent = node.name;
+        fileEl.title = node.path;
+        fileEl.addEventListener('click', () => post({ type: 'openAuthorizedToken', token: node.token }));
+        container.appendChild(fileEl);
+      }
+    }
+
+    if (truncated) {
+      const tip = document.createElement('div');
+      tip.className = 'tree-hint';
+      tip.textContent = '当前目录项较多，已截取前 500 项，可用上方搜索快速定位';
+      container.appendChild(tip);
     }
   }
 
   function renderDirectoryTree(tree) {
     if (tree.reqId && tree.reqId !== state.dirReqId) return;
     state.directoryTree = tree;
-    if (!tree || !tree.nodes || !tree.nodes.length) {
-      els.filesList.innerHTML = '<div style="padding:8px;font-size:12px;color:var(--text-muted)">当前目录没有其他 Markdown 文件</div>';
-      return;
-    }
+    state.lastListedRoot = tree.rootPath || '';
+    state.pendingDirChildren.clear();
+
+    els.dirRootName.textContent = `📁 ${tree.rootName || ''}`;
+    els.dirRootName.title = tree.rootPath || '';
+    els.btnDirUp.disabled = !tree.parentToken;
+    els.btnDirUp.title = tree.parentName ? `上一级：${tree.parentName}` : '已在最顶层目录';
+    els.btnDirLocate.disabled = !getActiveTab();
 
     els.filesList.innerHTML = '';
-    const rootEl = document.createElement('div');
-    rootEl.className = 'file-tree-root';
-    rootEl.textContent = `📁 ${tree.rootName}`;
-    rootEl.title = tree.rootPath;
-    els.filesList.appendChild(rootEl);
+    buildDirectoryEntries(tree.nodes || [], els.filesList, Boolean(tree.truncated));
+  }
+
+  function renderDirectoryChildren(msg) {
+    const pending = state.pendingDirChildren.get(msg.reqId);
+    if (!pending) return;
+    state.pendingDirChildren.delete(msg.reqId);
+    pending.onDone();
+    pending.box.innerHTML = '';
+    buildDirectoryEntries(msg.nodes || [], pending.box, Boolean(msg.truncated));
+  }
+
+  function scheduleDirectorySearch() {
+    clearTimeout(state.dirSearchTimer);
+    const query = els.dirSearchInput.value.trim();
+    if (!query) {
+      clearDirectorySearch(true);
+      return;
+    }
+    if (!state.directoryTree || !state.directoryTree.rootToken) return;
+
+    els.filesList.classList.add('hidden');
+    els.filesSearchResults.classList.remove('hidden');
+    els.filesSearchResults.innerHTML = '<div class="tree-hint">正在搜索…</div>';
+
+    state.dirSearchTimer = setTimeout(() => {
+      const reqId = ++state.dirSearchReqId;
+      post({
+        type: 'searchDirectory',
+        rootToken: state.directoryTree.rootToken,
+        query,
+        reqId
+      });
+    }, 180);
+  }
+
+  function renderDirectorySearchResults(msg) {
+    if (msg.reqId && msg.reqId !== state.dirSearchReqId) return;
+    if (!els.dirSearchInput.value.trim()) return;
+
+    els.filesList.classList.add('hidden');
+    els.filesSearchResults.classList.remove('hidden');
+    els.filesSearchResults.innerHTML = '';
+
+    const items = msg.items || [];
+    if (!items.length) {
+      els.filesSearchResults.innerHTML = '<div class="tree-hint">未找到匹配的 Markdown 文件</div>';
+      return;
+    }
 
     const activeTab = getActiveTab();
     const activePathLower = activeTab ? activeTab.path.toLowerCase() : '';
 
-    const buildNodes = (nodes, container) => {
-      for (const node of nodes) {
-        if (node.type === 'dir') {
-          const wrap = document.createElement('div');
-          const label = document.createElement('div');
-          label.className = 'tree-dir-label';
-          label.textContent = `▾ ${node.name}`;
-          const childrenBox = document.createElement('div');
-          childrenBox.className = 'tree-children';
-          label.addEventListener('click', () => {
-            const collapsed = childrenBox.classList.toggle('hidden');
-            label.textContent = `${collapsed ? '▸' : '▾'} ${node.name}`;
-          });
-          buildNodes(node.children || [], childrenBox);
-          wrap.appendChild(label);
-          wrap.appendChild(childrenBox);
-          container.appendChild(wrap);
-        } else {
-          const fileEl = document.createElement('div');
-          const isActive = activePathLower && node.path.toLowerCase() === activePathLower;
-          fileEl.className = `tree-file${isActive ? ' active' : ''}`;
-          fileEl.textContent = node.name;
-          fileEl.title = node.path;
-          fileEl.addEventListener('click', () => post({ type: 'openAuthorizedToken', token: node.token }));
-          container.appendChild(fileEl);
-        }
-      }
-    };
+    for (const item of items) {
+      const row = document.createElement('div');
+      const pathLower = (item.path || '').toLowerCase();
+      row.className = `dir-search-item${activePathLower && pathLower === activePathLower ? ' active' : ''}`;
+      row.dataset.path = pathLower;
+      row.title = item.path;
 
-    buildNodes(tree.nodes, els.filesList);
+      const nameEl = document.createElement('div');
+      nameEl.className = 'dir-search-name';
+      nameEl.textContent = item.name;
+      row.appendChild(nameEl);
+
+      if (item.relDir) {
+        const relEl = document.createElement('div');
+        relEl.className = 'dir-search-rel';
+        relEl.textContent = item.relDir;
+        row.appendChild(relEl);
+      }
+
+      row.addEventListener('click', () => post({ type: 'openAuthorizedToken', token: item.token }));
+      els.filesSearchResults.appendChild(row);
+    }
+
+    if (msg.truncated && msg.reason) {
+      const tip = document.createElement('div');
+      tip.className = 'tree-hint';
+      tip.textContent = msg.reason;
+      els.filesSearchResults.appendChild(tip);
+    }
   }
 
   function syncSettingsUI() {
@@ -955,9 +1160,9 @@
 
     state.tabs.splice(idx, 1);
     post({ type: 'closeFile', docId });
-    state.lastListedRoot = '';
-    state.dirReqId++;
-    els.filesList.innerHTML = '';
+    if (state.tabs.length === 0) {
+      resetDirectoryView();
+    }
 
     if (state.activeDocId === docId) {
       const next = state.tabs[Math.min(idx, state.tabs.length - 1)] || null;
@@ -1206,6 +1411,27 @@
 
   els.sideTabToc.addEventListener('click', () => switchSidebarTab('toc'));
   els.sideTabFiles.addEventListener('click', () => switchSidebarTab('files'));
+  els.btnDirUp.addEventListener('click', () => {
+    if (state.directoryTree && state.directoryTree.parentToken) {
+      requestDirectoryRootByToken(state.directoryTree.parentToken);
+    }
+  });
+  els.btnDirLocate.addEventListener('click', () => {
+    requestDirectoryForActiveDoc();
+  });
+  els.dirSearchInput.addEventListener('input', () => {
+    scheduleDirectorySearch();
+  });
+  els.dirSearchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      if (els.dirSearchInput.value) {
+        clearDirectorySearch(true);
+      } else {
+        els.dirSearchInput.blur();
+      }
+    }
+  });
 
   els.btnExport.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1846,16 +2072,20 @@
 
       case 'recentFilesUpdated':
         state.recentFiles = msg.recentFiles || [];
-        state.lastListedRoot = '';
-        state.dirReqId++;
-        els.filesList.innerHTML = '';
-        requestDirectoryIfNeeded(true);
         renderRecentFiles();
         syncSettingsUI();
         break;
 
       case 'directoryTree':
         renderDirectoryTree(msg);
+        break;
+
+      case 'directoryChildren':
+        renderDirectoryChildren(msg);
+        break;
+
+      case 'directorySearchResults':
+        renderDirectorySearchResults(msg);
         break;
 
       case 'pastedImageFailed':

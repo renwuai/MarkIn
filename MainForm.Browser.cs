@@ -132,6 +132,7 @@ internal sealed partial class MainForm
                 CloseAuthorizedDocument(session.Id);
             }
             _authorizedOpenTokens.Clear();
+            ResetDirectoryBrowseState();
             _dirtyDocNames = Array.Empty<string>();
             if (_recovering && MessageBox.Show(this, reason + "\n是否重新初始化？", "MarkIn", MessageBoxButtons.RetryCancel,
                 MessageBoxIcon.Error) != DialogResult.Retry)

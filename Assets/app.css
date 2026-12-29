@@ -1333,6 +1333,84 @@ mark.search-hit.current {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
+.files-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.files-pane.hidden {
+  display: none;
+}
+
+.files-toolbar {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.files-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dir-icon-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dir-icon-btn:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.dir-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.files-search-row {
+  display: flex;
+  align-items: center;
+}
+
+.dir-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+
+.dir-search-input:focus {
+  border-color: var(--accent);
+}
+
 .files-list {
   flex: 1;
   overflow-y: auto;
@@ -1341,16 +1419,31 @@ mark.search-hit.current {
 }
 
 .file-tree-root {
-  padding: 4px 6px 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.tree-dir-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 5px;
+}
+
+.tree-dir-row:hover {
+  background: var(--bg-elevated);
+}
+
 .tree-dir-label {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1359,15 +1452,45 @@ mark.search-hit.current {
   color: var(--text-muted);
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.tree-dir-label:hover {
-  background: var(--bg-elevated);
+.tree-dir-row:hover .tree-dir-label {
   color: var(--text);
+}
+
+.tree-dir-enter {
+  opacity: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tree-dir-row:hover .tree-dir-enter,
+.tree-dir-enter:focus {
+  opacity: 1;
+}
+
+.tree-dir-enter:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .tree-children {
   padding-left: 14px;
+}
+
+.tree-hint {
+  padding: 5px 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 
 .tree-file {
@@ -1390,6 +1513,44 @@ mark.search-hit.current {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+
+.dir-search-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.dir-search-item:hover {
+  background: var(--bg-elevated);
+}
+
+.dir-search-item.active {
+  background: var(--accent-soft);
+}
+
+.dir-search-name {
+  font-size: 12.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dir-search-item.active .dir-search-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.dir-search-rel {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 导出下拉菜单 */

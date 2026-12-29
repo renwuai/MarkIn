@@ -70,7 +70,20 @@
           <button id="side-tab-files" class="side-tab">文件夹</button>
         </div>
         <nav id="toc-list" class="toc-list"></nav>
-        <div id="files-list" class="files-list hidden"></div>
+        <div id="files-pane" class="files-pane hidden">
+          <div class="files-toolbar">
+            <div class="files-nav-row">
+              <button id="btn-dir-up" class="dir-icon-btn" title="上一级文件夹" disabled>↑</button>
+              <div id="dir-root-name" class="file-tree-root" title="">未打开文件夹</div>
+              <button id="btn-dir-locate" class="dir-icon-btn" title="定位到当前文档所在文件夹" disabled>⌖</button>
+            </div>
+            <div class="files-search-row">
+              <input id="dir-search-input" class="dir-search-input" type="search" placeholder="搜索当前目录 Markdown..." autocomplete="off" spellcheck="false" />
+            </div>
+          </div>
+          <div id="files-list" class="files-list"></div>
+          <div id="files-search-results" class="files-list hidden"></div>
+        </div>
       </aside>
 
       <!-- 按需轻量编辑区（默认隐藏，Ctrl+E 开启） -->

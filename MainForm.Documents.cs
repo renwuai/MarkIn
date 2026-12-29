@@ -26,7 +26,16 @@ internal sealed partial class MainForm
 
             var fullPath = Path.GetFullPath(path);
             var confirmLink = false;
-            if (ownerId != null)
+            if (ownerId == DirectoryBrowseOwner)
+            {
+                if (string.IsNullOrWhiteSpace(_currentBrowseRoot)) return;
+                var browseRoot = _currentBrowseRoot;
+                // 目录浏览令牌严格限制在当前已授权根目录内，且不允许穿透重解析点。
+                await Task.Run(() => DocumentAccess.EnsureWithinDirectory(browseRoot, fullPath));
+                if (!DocumentAccess.IsMarkdown(fullPath))
+                    throw new UnauthorizedAccessException("目录树只能打开目录内的 Markdown 文件。");
+            }
+            else if (ownerId != null)
             {
                 if (!TryGetSession(ownerId, out var owner)) return;
                 var directory = Path.GetDirectoryName(owner.FullPath)!;
@@ -45,7 +54,7 @@ internal sealed partial class MainForm
             }
 
             bool ValidGrant() => _isWebReady && generation == _webGeneration && !_isExiting &&
-                (ownerId == null || _sessions.ContainsKey(ownerId)) &&
+                (ownerId == null || (ownerId == DirectoryBrowseOwner ? !string.IsNullOrWhiteSpace(_currentBrowseRoot) : _sessions.ContainsKey(ownerId))) &&
                 (href == null || _exitId == null) &&
                 (token == null || _authorizedOpenTokens.TryResolve(token, out _));
             if (!ValidGrant()) return;
@@ -267,32 +276,172 @@ internal sealed partial class MainForm
         }
     }
 
-    private sealed record TreeEntry(string Name, string Path, List<TreeEntry>? Children);
+    private sealed record DirectEntry(string Name, string Path, bool IsDirectory);
+    private sealed record SearchMatch(string Name, string RelativeDir, string FullPath);
 
-    private async Task SendDirectoryTreeAsync(string docId, int reqId)
+    private static readonly HashSet<string> IgnoredFolders = new(StringComparer.OrdinalIgnoreCase)
     {
-        if (!TryGetSession(docId, out var session)) return;
-        var dir = Path.GetDirectoryName(session.FullPath)!;
-        var generation = _authorizedOpenTokens.Generation;
+        ".git", ".vs", ".vscode", ".idea", ".temp", "node_modules", "bin", "obj", "dist", "build",
+        "__pycache__", "target", ".gradle", "$RECYCLE.BIN", "System Volume Information"
+    };
+
+    private void CancelActiveDirectorySearch()
+    {
+        var old = _dirSearchCts;
+        _dirSearchCts = null;
+        if (old != null)
+        {
+            try { old.Cancel(); } catch { }
+            old.Dispose();
+        }
+    }
+
+    private void ResetDirectoryBrowseState()
+    {
+        CancelActiveDirectorySearch();
+        _directoryBrowseGeneration++;
+        _currentBrowseRoot = null;
+        _directoryTokens.Clear();
+        _directoryTokenByPath.Clear();
+        _authorizedOpenTokens.Revoke(DirectoryBrowseOwner, string.Empty);
+    }
+
+    private string IssueDirectoryToken(string dirPath)
+    {
+        var full = NormalizeDirectoryPath(dirPath);
+        if (_directoryTokenByPath.TryGetValue(full, out var existing))
+            return existing;
+
+        var token = Guid.NewGuid().ToString("N");
+        _directoryTokens[token] = full;
+        _directoryTokenByPath[full] = token;
+        return token;
+    }
+
+    private static string NormalizeDirectoryPath(string dirPath)
+    {
+        var full = Path.GetFullPath(dirPath);
+        var root = Path.GetPathRoot(full);
+        if (!string.IsNullOrEmpty(root) && string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
+            return full;
+        return Path.TrimEndingDirectorySeparator(full);
+    }
+
+    private static string GetDirectoryDisplayName(string dirPath)
+    {
+        var normalized = NormalizeDirectoryPath(dirPath);
+        var name = Path.GetFileName(normalized);
+        return string.IsNullOrEmpty(name) ? normalized : name;
+    }
+
+    private static string? TryGetParentDirectory(string dirPath)
+    {
         try
         {
-            var tree = await Task.Run(() =>
-            {
-                DocumentAccess.EnsureNoReparsePoints(dir);
-                var count = 0;
-                return ScanMarkdownNodes(dir, 0, ref count);
-            });
-            if (!_sessions.ContainsKey(docId) || generation != _authorizedOpenTokens.Generation) return;
+            var parent = Directory.GetParent(NormalizeDirectoryPath(dirPath));
+            return parent == null ? null : NormalizeDirectoryPath(parent.FullName);
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
-            // 仅在后台扫描完成并确认会话仍然有效后，由窗体线程签发令牌。
-            object WithToken(TreeEntry item) => item.Children == null
-                ? new { type = "file", name = item.Name, path = item.Path, token = _authorizedOpenTokens.Issue(item.Path, docId) }
-                : new { type = "dir", name = item.Name, children = item.Children.Select(WithToken).ToArray() };
+    /// <summary>按当前文档定位并重置侧边栏目录树根目录（仅单层懒加载）。</summary>
+    private async Task SendDirectoryRootForDocAsync(string docId, int reqId)
+    {
+        if (!TryGetSession(docId, out var session)) return;
+        var dir = Path.GetDirectoryName(session.FullPath);
+        if (string.IsNullOrWhiteSpace(dir)) return;
+        await SendDirectoryRootAsync(dir, reqId);
+    }
+
+    /// <summary>通过宿主签发的目录令牌切换根目录（如上一级）或展开子目录单层节点。</summary>
+    private async Task SendDirectoryByTokenAsync(string dirToken, int reqId, string mode)
+    {
+        if (!_directoryTokens.TryGetValue(dirToken, out var dirPath)) return;
+
+        if (string.Equals(mode, "root", StringComparison.OrdinalIgnoreCase))
+        {
+            await SendDirectoryRootAsync(dirPath, reqId);
+            return;
+        }
+
+        // 子目录懒加载：必须位于当前根目录之下，仅读取当前这一层直接子项。
+        var expectedRoot = _currentBrowseRoot;
+        var browseGen = _directoryBrowseGeneration;
+        var openGen = _authorizedOpenTokens.Generation;
+        if (string.IsNullOrWhiteSpace(expectedRoot)) return;
+
+        try
+        {
+            var (entries, truncated) = await Task.Run(() =>
+            {
+                DocumentAccess.EnsureWithinDirectory(expectedRoot, dirPath);
+                return ScanDirectChildren(dirPath);
+            });
+
+            if (browseGen != _directoryBrowseGeneration || openGen != _authorizedOpenTokens.Generation) return;
+
+            var nodes = entries.Select(item => item.IsDirectory
+                ? (object)new { type = "dir", name = item.Name, path = item.Path, dirToken = IssueDirectoryToken(item.Path) }
+                : new { type = "file", name = item.Name, path = item.Path, token = _authorizedOpenTokens.Issue(item.Path, DirectoryBrowseOwner) }
+            ).ToArray();
+
             PostMessage(new
             {
-                type = "directoryTree", reqId, docId,
-                rootName = Path.GetFileName(Path.TrimEndingDirectorySeparator(dir)),
-                rootPath = dir, nodes = tree.Select(WithToken).ToArray()
+                type = "directoryChildren",
+                reqId,
+                dirToken,
+                dirPath,
+                truncated,
+                nodes
+            });
+        }
+        catch (Exception ex)
+        {
+            PostMessage(new { type = "toast", message = $"子目录读取失败：{ex.Message}" });
+        }
+    }
+
+    private async Task SendDirectoryRootAsync(string rawDir, int reqId)
+    {
+        var dir = NormalizeDirectoryPath(rawDir);
+        ResetDirectoryBrowseState();
+        var browseGen = _directoryBrowseGeneration;
+        var openGen = _authorizedOpenTokens.Generation;
+
+        try
+        {
+            var (entries, truncated) = await Task.Run(() =>
+            {
+                DocumentAccess.EnsureNoReparsePoints(dir);
+                return ScanDirectChildren(dir);
+            });
+
+            if (browseGen != _directoryBrowseGeneration || openGen != _authorizedOpenTokens.Generation) return;
+
+            _currentBrowseRoot = dir;
+            var rootToken = IssueDirectoryToken(dir);
+            var parentDir = TryGetParentDirectory(dir);
+            var parentToken = parentDir != null ? IssueDirectoryToken(parentDir) : null;
+
+            var nodes = entries.Select(item => item.IsDirectory
+                ? (object)new { type = "dir", name = item.Name, path = item.Path, dirToken = IssueDirectoryToken(item.Path) }
+                : new { type = "file", name = item.Name, path = item.Path, token = _authorizedOpenTokens.Issue(item.Path, DirectoryBrowseOwner) }
+            ).ToArray();
+
+            PostMessage(new
+            {
+                type = "directoryTree",
+                reqId,
+                rootName = GetDirectoryDisplayName(dir),
+                rootPath = dir,
+                rootToken,
+                parentToken,
+                parentName = parentDir != null ? GetDirectoryDisplayName(parentDir) : null,
+                truncated,
+                nodes
             });
         }
         catch (Exception ex)
@@ -301,35 +450,197 @@ internal sealed partial class MainForm
         }
     }
 
-    private static readonly HashSet<string> IgnoredFolders = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>只读取单个目录的直接子文件夹与直接 Markdown 文件（毫秒级，避免深层递归卡顿）。</summary>
+    private static (List<DirectEntry> Entries, bool Truncated) ScanDirectChildren(string dir)
     {
-        ".git", ".vs", ".vscode", ".temp", "node_modules", "bin", "obj", "dist", "build"
-    };
+        var dirs = new List<DirectEntry>();
+        var files = new List<DirectEntry>();
+        var truncated = false;
+        var count = 0;
+        var options = new EnumerationOptions
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System
+        };
 
-    private static List<TreeEntry> ScanMarkdownNodes(string dir, int depth, ref int count)
-    {
-        var result = new List<TreeEntry>();
-        var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
         foreach (var item in new DirectoryInfo(dir).EnumerateFileSystemInfos("*", options))
         {
-            if (count >= MaxDirectoryNodes) break;
-            if (item is DirectoryInfo && depth < 3 && !IgnoredFolders.Contains(item.Name))
+            if (count >= MaxDirectoryItemsPerLevel)
             {
+                truncated = true;
+                break;
+            }
+
+            if (item is DirectoryInfo)
+            {
+                if (IgnoredFolders.Contains(item.Name)) continue;
                 count++;
-                try
-                {
-                    var children = ScanMarkdownNodes(item.FullName, depth + 1, ref count);
-                    if (children.Count > 0) result.Add(new(item.Name, item.FullName, children));
-                }
-                catch (IOException) { /* 已删除的目录可跳过。 */ }
-                catch (UnauthorizedAccessException) { /* 已失去权限的目录可跳过。 */ }
+                dirs.Add(new DirectEntry(item.Name, item.FullName, true));
             }
             else if (item is FileInfo && DocumentAccess.IsMarkdown(item.Name))
             {
                 count++;
-                result.Add(new(item.Name, item.FullName, null));
+                files.Add(new DirectEntry(item.Name, item.FullName, false));
             }
         }
-        return result.OrderBy(x => x.Children == null).ThenBy(x => x.Name).ToList();
+
+        dirs.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+        files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+        dirs.AddRange(files);
+        return (dirs, truncated);
+    }
+
+    /// <summary>在当前根目录内按文件名/相对路径异步搜索 Markdown（带防抖取消、深度/数量/耗时护栏）。</summary>
+    private async Task SearchDirectoryAsync(string rootToken, string rawQuery, int reqId)
+    {
+        CancelActiveDirectorySearch();
+        if (!_directoryTokens.TryGetValue(rootToken, out var rootDir) ||
+            !string.Equals(rootDir, _currentBrowseRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var query = rawQuery.Trim();
+        if (string.IsNullOrEmpty(query))
+        {
+            PostMessage(new { type = "directorySearchResults", reqId, query = "", truncated = false, reason = "", items = Array.Empty<object>() });
+            return;
+        }
+
+        var tokens = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var browseGen = _directoryBrowseGeneration;
+        var openGen = _authorizedOpenTokens.Generation;
+        var cts = new CancellationTokenSource();
+        _dirSearchCts = cts;
+
+        try
+        {
+            var (matches, truncated, reason) = await Task.Run(() =>
+                RunGuardedDirectorySearch(rootDir, tokens, cts.Token), cts.Token);
+
+            if (cts.IsCancellationRequested || browseGen != _directoryBrowseGeneration || openGen != _authorizedOpenTokens.Generation)
+                return;
+
+            var items = matches.Select(m => new
+            {
+                name = m.Name,
+                relDir = m.RelativeDir,
+                path = m.FullPath,
+                token = _authorizedOpenTokens.Issue(m.FullPath, DirectoryBrowseOwner)
+            }).ToArray();
+
+            PostMessage(new
+            {
+                type = "directorySearchResults",
+                reqId,
+                query,
+                truncated,
+                reason,
+                items
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // 被后续输入取消，静默忽略。
+        }
+        catch (Exception ex)
+        {
+            if (!cts.IsCancellationRequested)
+                PostMessage(new { type = "toast", message = $"目录搜索失败：{ex.Message}" });
+        }
+    }
+
+    private static (List<SearchMatch> Matches, bool Truncated, string Reason) RunGuardedDirectorySearch(
+        string rootDir, string[] queryTokens, CancellationToken ct)
+    {
+        DocumentAccess.EnsureNoReparsePoints(rootDir);
+        var matches = new List<SearchMatch>();
+        var queue = new Queue<(string Dir, int Depth)>();
+        queue.Enqueue((rootDir, 0));
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var visited = 0;
+        var truncated = false;
+        var reason = string.Empty;
+        var options = new EnumerationOptions
+        {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System
+        };
+
+        while (queue.Count > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (sw.ElapsedMilliseconds >= SearchTimeoutMs)
+            {
+                truncated = true;
+                reason = "目录较大，已提前结束搜索，可缩小目录或输入更精确关键词";
+                break;
+            }
+
+            var (currentDir, depth) = queue.Dequeue();
+            IEnumerable<FileSystemInfo> entries;
+            try
+            {
+                entries = new DirectoryInfo(currentDir).EnumerateFileSystemInfos("*", options);
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (var item in entries)
+            {
+                ct.ThrowIfCancellationRequested();
+                visited++;
+                if (visited > MaxSearchVisited)
+                {
+                    truncated = true;
+                    reason = $"目录内容过多（已扫描 {MaxSearchVisited} 项），可进入子目录或输入更精确关键词";
+                    return (matches, truncated, reason);
+                }
+
+                if (item is DirectoryInfo)
+                {
+                    if (depth < MaxSearchDepth && !IgnoredFolders.Contains(item.Name))
+                    {
+                        queue.Enqueue((item.FullName, depth + 1));
+                    }
+                    else if (depth >= MaxSearchDepth && !IgnoredFolders.Contains(item.Name))
+                    {
+                        truncated = true;
+                        if (string.IsNullOrEmpty(reason))
+                            reason = $"已限制搜索深度（最多 {MaxSearchDepth} 层），可进入子目录继续查找";
+                    }
+                }
+                else if (item is FileInfo && DocumentAccess.IsMarkdown(item.Name))
+                {
+                    var relPath = Path.GetRelativePath(rootDir, item.FullName);
+                    var matched = true;
+                    foreach (var q in queryTokens)
+                    {
+                        if (relPath.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            matched = false;
+                            break;
+                        }
+                    }
+
+                    if (matched)
+                    {
+                        var relDir = Path.GetDirectoryName(relPath) ?? string.Empty;
+                        matches.Add(new SearchMatch(item.Name, relDir.Replace('\\', '/'), item.FullName));
+                        if (matches.Count >= MaxSearchResults)
+                        {
+                            truncated = true;
+                            reason = $"仅显示前 {MaxSearchResults} 条结果，可输入更精确关键词";
+                            return (matches, truncated, reason);
+                        }
+                    }
+                }
+            }
+        }
+
+        return (matches, truncated, reason);
     }
 }
