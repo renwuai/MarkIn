@@ -82,6 +82,9 @@ internal sealed partial class MainForm : Form
     private bool _checkingUpdates;
     private bool _manualUpdateRequested;
     private bool _autoUpdateTriggered;
+    private bool _installingUpdate;
+    private GitHubUpdater.ReleaseInfo? _availableRelease;
+    private CancellationTokenSource? _updateInstallCts;
     private string? _pendingUpdateScript;
 
     public MainForm(IReadOnlyList<string> initialFiles, bool startHidden)
@@ -267,6 +270,18 @@ internal sealed partial class MainForm : Form
 
                 case "checkUpdates":
                     BeginInvoke(() => _ = CheckForUpdatesAsync(manual: true));
+                    break;
+
+                case "startUpdateInstall":
+                    BeginInvoke(() => _ = StartUpdateInstallAsync());
+                    break;
+
+                case "cancelUpdateInstall":
+                    CancelUpdateInstall();
+                    break;
+
+                case "openReleasePage":
+                    OpenAvailableReleasePage();
                     break;
 
                 case "viewReady":
@@ -850,16 +865,10 @@ internal sealed partial class MainForm : Form
         if (_autoUpdateTriggered || !_settings.AutoCheckUpdates) return;
         _autoUpdateTriggered = true;
 
-        // 每日最多后台静默检查一次，避免每次重启频繁请求 GitHub
-        if (DateTime.TryParse(_settings.LastUpdateCheckUtc, null, System.Globalization.DateTimeStyles.RoundtripKind, out var lastUtc) &&
-            DateTime.UtcNow - lastUtc < TimeSpan.FromHours(24))
-        {
-            return;
-        }
-
+        // 每次新启动进程首次就绪后延迟 3 秒后台静默检查一次，不影响秒开体验。
         _ = Task.Run(async () =>
         {
-            await Task.Delay(TimeSpan.FromSeconds(6));
+            await Task.Delay(TimeSpan.FromSeconds(3));
             if (_isExiting || IsDisposed || Disposing || !IsHandleCreated) return;
             try { BeginInvoke(() => _ = CheckForUpdatesAsync(manual: false)); } catch { }
         });
@@ -897,14 +906,21 @@ internal sealed partial class MainForm : Form
             switch (result.Status)
             {
                 case GitHubUpdater.CheckStatus.UpdateAvailable when result.Release is not null:
+                    _availableRelease = result.Release;
                     PostMessage(new { type = "updateStatus", checking = false, message = $"发现新版本 {result.Release.TagName}（当前 v{result.CurrentVersion}）" });
                     if (notifyUser || Visible)
                     {
                         ShowAndActivate();
-                        GitHubUpdater.ShowUpdateDialog(this, _appIcon, result.Release, scriptPath =>
+                        var canDirect = !string.IsNullOrWhiteSpace(result.Release.ZipAssetName) &&
+                            GitHubUpdater.IsAllowedGitHubUrl(result.Release.ZipDownloadUrl) &&
+                            GitHubUpdater.IsAllowedGitHubUrl(result.Release.ChecksumsDownloadUrl);
+                        PostMessage(new
                         {
-                            _pendingUpdateScript = scriptPath;
-                            RequestExitApplication();
+                            type = "updateAvailable",
+                            currentVersion = result.CurrentVersion,
+                            tagName = result.Release.TagName,
+                            releaseNotes = result.Release.ReleaseNotes,
+                            canDirectUpdate = canDirect
                         });
                     }
                     else if (_settings.ShowTrayIcon)
@@ -944,6 +960,67 @@ internal sealed partial class MainForm : Form
         {
             _checkingUpdates = false;
             _manualUpdateRequested = false;
+        }
+    }
+
+    private async Task StartUpdateInstallAsync()
+    {
+        if (_installingUpdate || _availableRelease is null || _isExiting || IsDisposed || Disposing) return;
+        _installingUpdate = true;
+        _updateInstallCts?.Dispose();
+        _updateInstallCts = new CancellationTokenSource();
+        var ct = _updateInstallCts.Token;
+
+        try
+        {
+            var progress = new Progress<(string Message, int Percent)>(p =>
+            {
+                if (_isExiting || IsDisposed || Disposing) return;
+                PostMessage(new { type = "updateDownloadProgress", message = p.Message, percent = Math.Clamp(p.Percent, 0, 100) });
+            });
+
+            var scriptPath = await GitHubUpdater.DownloadAndPrepareUpdateAsync(_availableRelease, progress, ct);
+            if (_isExiting || IsDisposed || Disposing) return;
+
+            PostMessage(new { type = "updateDownloadProgress", message = "校验通过，正在重启并应用更新…", percent = 100 });
+            _pendingUpdateScript = scriptPath;
+            RequestExitApplication();
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_isExiting && !IsDisposed && !Disposing)
+                PostMessage(new { type = "updateDownloadFailed", cancelled = true, message = "已取消下载" });
+        }
+        catch (Exception ex)
+        {
+            if (!_isExiting && !IsDisposed && !Disposing)
+                PostMessage(new { type = "updateDownloadFailed", cancelled = false, message = $"自动更新失败：{ex.Message}" });
+        }
+        finally
+        {
+            _installingUpdate = false;
+            _updateInstallCts?.Dispose();
+            _updateInstallCts = null;
+        }
+    }
+
+    private void CancelUpdateInstall()
+    {
+        try { _updateInstallCts?.Cancel(); } catch { }
+    }
+
+    private void OpenAvailableReleasePage()
+    {
+        var url = _availableRelease?.HtmlUrl;
+        if (!GitHubUpdater.IsAllowedGitHubUrl(url))
+            url = GitHubUpdater.ReleasesPageUrl;
+        try
+        {
+            Process.Start(new ProcessStartInfo(url!) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            PostMessage(new { type = "toast", message = $"无法打开浏览器：{ex.Message}" });
         }
     }
 

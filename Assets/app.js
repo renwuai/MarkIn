@@ -114,6 +114,19 @@
     setUpdateDesc: document.getElementById('set-update-desc'),
     btnCheckUpdate: document.getElementById('btn-check-update'),
     settingsVersion: document.getElementById('settings-version'),
+    updateOverlay: document.getElementById('update-overlay'),
+    updateClose: document.getElementById('update-close'),
+    updateCurVer: document.getElementById('update-cur-ver'),
+    updateNewVer: document.getElementById('update-new-ver'),
+    updateNotes: document.getElementById('update-notes'),
+    updateProgressWrap: document.getElementById('update-progress-wrap'),
+    updateProgressText: document.getElementById('update-progress-text'),
+    updateProgressPct: document.getElementById('update-progress-pct'),
+    updateProgressBar: document.getElementById('update-progress-bar'),
+    updateError: document.getElementById('update-error'),
+    btnUpdateRelease: document.getElementById('btn-update-release'),
+    btnUpdateLater: document.getElementById('btn-update-later'),
+    btnUpdateNow: document.getElementById('btn-update-now'),
     welcomeOpen: document.getElementById('welcome-open'),
     welcomeGuide: document.getElementById('welcome-guide'),
     searchBar: document.getElementById('search-bar'),
@@ -1947,6 +1960,74 @@
     post({ type: 'updateSettings', autoCheckUpdates: state.settings.autoCheckUpdates });
   });
 
+  let updateInstalling = false;
+
+  function openUpdateModal(msg) {
+    closeSettingsModal();
+    updateInstalling = false;
+    els.updateCurVer.textContent = `v${msg.currentVersion || ''}`;
+    els.updateNewVer.textContent = msg.tagName || '新版本';
+
+    const rawNotes = (msg.releaseNotes || '').trim() || '此版本暂无详细更新说明。';
+    try {
+      const html = window.marked ? window.marked.parse(rawNotes) : rawNotes.replace(/\n/g, '<br>');
+      els.updateNotes.innerHTML = window.DOMPurify
+        ? window.DOMPurify.sanitize(html, { ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'p', 'ul', 'ol', 'li', 'strong', 'em', 'code', 'pre', 'blockquote', 'br', 'hr'] })
+        : rawNotes;
+    } catch {
+      els.updateNotes.textContent = rawNotes;
+    }
+
+    els.updateProgressWrap.classList.add('hidden');
+    els.updateProgressBar.style.width = '0%';
+    els.updateProgressPct.textContent = '0%';
+    els.updateProgressText.textContent = '正在准备下载…';
+    els.updateError.classList.add('hidden');
+    els.updateError.textContent = '';
+
+    els.btnUpdateNow.disabled = !msg.canDirectUpdate;
+    els.btnUpdateNow.textContent = msg.canDirectUpdate ? '立即更新' : '请前往发布页下载';
+    els.btnUpdateLater.textContent = '暂不更新';
+    els.updateOverlay.classList.remove('hidden');
+  }
+
+  function closeUpdateModal() {
+    if (updateInstalling) {
+      post({ type: 'cancelUpdateInstall' });
+      return;
+    }
+    els.updateOverlay.classList.add('hidden');
+  }
+
+  els.updateClose.addEventListener('click', closeUpdateModal);
+  els.updateOverlay.addEventListener('click', (e) => {
+    if (e.target === els.updateOverlay && !updateInstalling) closeUpdateModal();
+  });
+  els.btnUpdateRelease.addEventListener('click', () => post({ type: 'openReleasePage' }));
+  els.btnUpdateLater.addEventListener('click', () => {
+    if (updateInstalling) {
+      els.btnUpdateLater.disabled = true;
+      els.btnUpdateLater.textContent = '正在取消…';
+      post({ type: 'cancelUpdateInstall' });
+    } else {
+      closeUpdateModal();
+    }
+  });
+  els.btnUpdateNow.addEventListener('click', () => {
+    if (updateInstalling) return;
+    updateInstalling = true;
+    els.btnUpdateNow.disabled = true;
+    els.btnUpdateNow.textContent = '更新中…';
+    els.btnUpdateLater.disabled = false;
+    els.btnUpdateLater.textContent = '取消下载';
+    els.updateError.classList.add('hidden');
+    els.updateProgressWrap.classList.remove('hidden');
+    els.updateProgressText.textContent = '正在连接 GitHub 获取校验清单…';
+    els.updateProgressPct.textContent = '0%';
+    els.updateProgressBar.style.width = '0%';
+    post({ type: 'startUpdateInstall' });
+  });
+
   els.btnCheckUpdate.addEventListener('click', () => {
     els.btnCheckUpdate.disabled = true;
     els.btnCheckUpdate.textContent = '检查中…';
@@ -2282,6 +2363,35 @@
         els.btnCheckUpdate.disabled = Boolean(msg.checking);
         els.btnCheckUpdate.textContent = msg.checking ? '检查中…' : '检查更新';
         if (msg.message) els.setUpdateDesc.textContent = msg.message;
+        break;
+
+      case 'updateAvailable':
+        openUpdateModal(msg);
+        break;
+
+      case 'updateDownloadProgress':
+        els.updateProgressWrap.classList.remove('hidden');
+        if (msg.message) els.updateProgressText.textContent = msg.message;
+        if (typeof msg.percent === 'number') {
+          const pct = Math.max(0, Math.min(100, Math.round(msg.percent)));
+          els.updateProgressPct.textContent = `${pct}%`;
+          els.updateProgressBar.style.width = `${pct}%`;
+        }
+        break;
+
+      case 'updateDownloadFailed':
+        updateInstalling = false;
+        els.btnUpdateNow.disabled = false;
+        els.btnUpdateNow.textContent = '重试更新';
+        els.btnUpdateLater.disabled = false;
+        els.btnUpdateLater.textContent = '暂不更新';
+        if (msg.cancelled) {
+          els.updateProgressWrap.classList.add('hidden');
+          showToast('已取消更新下载');
+        } else {
+          els.updateError.textContent = msg.message || '下载更新失败，请稍后重试或前往发布页手动下载。';
+          els.updateError.classList.remove('hidden');
+        }
         break;
 
       case 'toast':

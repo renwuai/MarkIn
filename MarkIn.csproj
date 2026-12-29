@@ -11,7 +11,8 @@
     <Product>MarkIn</Product>
     <ApplicationIcon>MarkIn.ico</ApplicationIcon>
     <Description>瞬阅 MarkIn · 轻量级常驻后台 Windows Markdown 查看器</Description>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
