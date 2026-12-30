@@ -16,6 +16,22 @@ internal static class BrowserPolicy
     public static bool FitsHtmlLimit(string html) =>
         html.Length <= MaxHtmlBytes && Encoding.UTF8.GetByteCount(html) <= MaxHtmlBytes;
 
+    internal sealed record PaletteRequest(string DocId, string? RootToken, int ReqId);
+
+    public static PaletteRequest? ReadPaletteRequest(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("docId", out var doc) || doc.ValueKind != JsonValueKind.String ||
+            !root.TryGetProperty("reqId", out var req) || req.ValueKind != JsonValueKind.Number ||
+            !req.TryGetInt32(out var reqId)) return null;
+
+        // 只有省略令牌时才使用当前文档目录，显式传入的无效令牌不能回退。
+        string? rootToken = null;
+        if (root.TryGetProperty("rootToken", out var token))
+            rootToken = token.ValueKind == JsonValueKind.String ? token.GetString() : string.Empty;
+        return new PaletteRequest(doc.GetString()!, rootToken, reqId);
+    }
+
     internal sealed record SavePayload(string Content, string DiskHash, string? ConflictHash);
 
     public static SavePayload? ReadSavePayload(JsonElement root, out string error)

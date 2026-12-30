@@ -170,6 +170,54 @@ try
         "%2f%2fserver/file.md", "../outside.md%20", "../outside.md." })
         Denied(() => DocumentAccess.ResolveMarkdownLink(directory, link), "拒绝 Markdown 链接 " + link);
 
+    Check(DocumentAccess.ResolveMarkdownHref(directory, "draft.md") == (path, false, (string?)null) &&
+        DocumentAccess.ResolveMarkdownHref(directory, "draft.md?x=1#%E7%AB%A0%20A") == (path, false, "%E7%AB%A0%20A"),
+        "相对链接分离查询参数，保留原始锚点供前端仅解码一次");
+    Check(DocumentAccess.ResolveMarkdownHref(directory, "%2e%2e%5coutside.md#标题") == (outside, true, "标题"),
+        "带标题的双链跳到上一级仍须确认");
+    Denied(() => DocumentAccess.ResolveMarkdownHref(directory, "%2f%2fserver/file.md#标题"), "带锚点的绝对路径");
+    Denied(() => DocumentAccess.ResolveMarkdownHref(directory, "draft.txt#标题.md"), "锚点不能充当文件后缀");
+
+    var roots = new Dictionary<string, string> { ["当前"] = directory, ["上级"] = root };
+    Check(DocumentAccess.ResolveBrowseRoot("当前", roots, directory) == directory &&
+        DocumentAccess.ResolveBrowseRoot("上级", roots, directory) == null &&
+        DocumentAccess.ResolveBrowseRoot("伪造", roots, directory) == null &&
+        DocumentAccess.ResolveBrowseRoot("当前", roots, null) == null,
+        "命令面板和侧栏搜索仅接受当前根令牌");
+
+    var paletteDoc = Path.Join(directory, "标题#一.MD");
+    var markdown = Path.Join(directory, "guide.MarkDown");
+    var mdx = Path.Join(directory, "note.mdx");
+    var skipped = Path.Join(directory, "other.md.txt");
+    var subdir = Directory.CreateDirectory(Path.Join(directory, "sub.md")).FullName;
+    var nested = Path.Join(subdir, "nested.md");
+    try
+    {
+        File.WriteAllText(paletteDoc, "一级");
+        File.WriteAllText(markdown, "长扩展名");
+        File.WriteAllText(mdx, "MDX");
+        File.WriteAllText(skipped, "其他格式");
+        File.WriteAllText(nested, "二级");
+        Check(DocumentAccess.ResolveMarkdownHref(directory, "标题%23一.MD#子标题") == (paletteDoc, false, "子标题"),
+            "文件名中的编码井号不影响标题解析");
+        var (files, truncated) = DocumentAccess.ListPaletteFiles(directory, 4, 50, 5000, default);
+        Check(!truncated && files.SequenceEqual([path, markdown, mdx, paletteDoc]),
+            "面板列出本层 .md、.markdown 和 .mdx 文件，忽略目录和其他格式");
+        var limited = DocumentAccess.ListPaletteFiles(directory, 1, 50, 5000, default);
+        Check(limited.Truncated && limited.Paths.Count == 1 &&
+            DocumentAccess.ListPaletteFiles(directory, 10, 1, 5000, default).Truncated,
+            "命令面板限制结果数和扫描数量");
+    }
+    finally
+    {
+        File.Delete(paletteDoc);
+        File.Delete(markdown);
+        File.Delete(mdx);
+        File.Delete(skipped);
+        File.Delete(nested);
+        Directory.Delete(subdir);
+    }
+
     using (var authorized = DocumentAccess.OpenRead(path))
     {
         DocumentAccess.VerifyFinalPath(authorized.SafeFileHandle, @"\\?\" + path);
@@ -231,6 +279,10 @@ try
     Denied(() => DocumentSession.ReadSafely(Path.Join(junction, "outside.md")), "拒绝读取联接路径");
     Denied(() => DocumentAccess.ResolveMarkdownLink(directory, "../docs/junction/outside.md"),
         "父级链接不能通过联接取得授权");
+    Denied(() => DocumentAccess.ResolveMarkdownHref(directory, "junction/outside.md#标题"), "双链不能穿透联接");
+    Denied(() => DocumentAccess.ListPaletteFiles(junction, 10, 50, 5000, default), "面板拒绝通过联接扫描根目录");
+    Check(DocumentAccess.ListPaletteFiles(directory, 10, 50, 5000, default).Paths.SequenceEqual([path]),
+        "面板跳过目录内的联接");
     Denied(() => DocumentAccess.PinDirectory(junction).Dispose(), "拒绝固定联接目录");
     Denied(() => DocumentAccess.CreateNew(Path.Join(junction, "paste.png")).Dispose(), "禁止向联接写入粘贴图片");
     Denied(() => AtomicFile.WriteAllText(Path.Join(junction, "outside.md"), "禁止"), "禁止通过联接原子覆盖");
@@ -245,11 +297,17 @@ try
     var history = tokens.Issue(path);
     var tree = tokens.Issue(outside, "关闭的文档");
     var remaining = tokens.Issue(outside);
+    Check(tree == tokens.Issue(outside, "关闭的文档") && tree != remaining,
+        "重复列出同一文件时只复用同一授权来源的令牌");
     tokens.Revoke("关闭的文档", path);
     Check(!tokens.TryResolve(history, out _) && !tokens.TryResolve(tree, out _) && tokens.TryResolve(remaining, out _),
         "关闭文档撤销来源和目标令牌");
+    var renewed = tokens.Issue(outside, "关闭的文档");
+    tokens.RetainHistory([]);
+    Check(renewed != tree && tokens.TryResolve(renewed, out _) && !tokens.TryResolve(remaining, out _) &&
+        tokens.Issue(outside) != remaining, "移除历史和撤销目录授权后不再复用旧令牌");
     tokens.Clear();
-    Check(!tokens.TryResolve(remaining, out _), "清空历史撤销令牌");
+    Check(!tokens.TryResolve(renewed, out _) && renewed != tokens.Issue(outside, "关闭的文档"), "清空历史撤销令牌");
 
     Check(DocumentAccess.IsEntryPage("https://markin.app/index.html?theme=dark"), "允许应用入口");
     foreach (var url in new[] { "https://markin.app.evil/index.html", "http://markin.app/index.html",

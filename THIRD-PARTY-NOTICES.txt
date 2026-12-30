@@ -59,3 +59,9 @@ relative to the root of the source tree and the portable distribution.
    MIT. The notice includes authors and upstream links for the juejin,
    smartblue, channing-cyan and vuepress styles.
    licenses/juejin-markdown-themes/LICENSE.txt
+
+10. beautiful-mermaid 1.1.3
+    https://github.com/lukilabs/beautiful-mermaid
+    MIT. Bundled with elkjs (EPL-2.0) and entities (BSD-2-Clause).
+    licenses/beautiful-mermaid/LICENSE.txt
+    licenses/beautiful-mermaid/THIRD-PARTY-NOTICES.txt

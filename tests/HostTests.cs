@@ -33,6 +33,24 @@ Check(Parse("""{"diskHash":"v1","content":""}""") == new BrowserPolicy.SavePaylo
 Check(Parse("""{"diskHash":"v1","content":"\uD83D\uDE00","forceOverwrite":true,"conflictHash":"v2"}""") ==
     new BrowserPolicy.SavePayload("😀", "v1", "v2"), "有效代理对和已确认的版本完整传递");
 
+BrowserPolicy.PaletteRequest? ParsePalette(string json)
+{
+    using var doc = JsonDocument.Parse(json);
+    return BrowserPolicy.ReadPaletteRequest(doc.RootElement);
+}
+foreach (var json in new[]
+{
+    """{"reqId":1}""", """{"docId":"a"}""", """{"docId":1,"reqId":1}""",
+    """{"docId":"a","reqId":"1"}""", """{"docId":"a","reqId":1.5}"""
+})
+    Check(ParsePalette(json) == null, "忽略字段缺失或类型错误的面板请求 " + json);
+Check(ParsePalette("""{"docId":"a","reqId":1}""") == new BrowserPolicy.PaletteRequest("a", null, 1),
+    "未指定令牌时使用文档目录");
+Check(ParsePalette("""{"docId":"a","reqId":2,"rootToken":"root"}""") == new BrowserPolicy.PaletteRequest("a", "root", 2),
+    "传递目录令牌和请求序号");
+Check(ParsePalette("""{"docId":"a","reqId":3,"rootToken":null}""") is { RootToken: "" },
+    "显式无效的令牌不能回退到文档目录");
+
 Check(BrowserPolicy.FitsHtmlLimit(new string('a', BrowserPolicy.MaxHtmlBytes)), "恰好 32 MiB 可以导出");
 Check(!BrowserPolicy.FitsHtmlLimit(new string('文', BrowserPolicy.MaxHtmlBytes / 3 + 1)), "UTF-8 字节超限，即使字符数未超限也拒绝");
 

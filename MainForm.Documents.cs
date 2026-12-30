@@ -26,6 +26,7 @@ internal sealed partial class MainForm
 
             var fullPath = Path.GetFullPath(path);
             var confirmLink = false;
+            string? fragment = null;
             if (ownerId == DirectoryBrowseOwner)
             {
                 if (string.IsNullOrWhiteSpace(_currentBrowseRoot)) return;
@@ -41,8 +42,8 @@ internal sealed partial class MainForm
                 var directory = Path.GetDirectoryName(owner.FullPath)!;
                 if (href != null)
                 {
-                    (fullPath, confirmLink) = await Task.Run(() =>
-                        DocumentAccess.ResolveMarkdownLink(directory, href.Split('#', '?')[0]));
+                    (fullPath, confirmLink, fragment) = await Task.Run(() =>
+                        DocumentAccess.ResolveMarkdownHref(directory, href));
                 }
                 else
                 {
@@ -72,7 +73,7 @@ internal sealed partial class MainForm
             if (existing != null)
             {
                 // 重复打开同一路径绝不能把磁盘新内容当成草稿所依据的版本。
-                PostMessage(new { type = "activateDocument", docId = existing.Id });
+                PostMessage(new { type = "activateDocument", docId = existing.Id, fragment });
                 _ = ReloadAuthorizedDocumentAsync(existing.Id);
                 return;
             }
@@ -94,6 +95,7 @@ internal sealed partial class MainForm
             {
                 type = "fileOpened",
                 docId = session.Id,
+                fragment,
                 path = fullPath,
                 name = session.DisplayName,
                 canWrite = session.CanWrite,
@@ -357,6 +359,62 @@ internal sealed partial class MainForm
         catch
         {
             return null;
+        }
+    }
+
+    private async Task SendPaletteFilesAsync(string docId, string? rootToken, int reqId)
+    {
+        // 命令面板和侧栏各自取消上一次请求，互不改变对方的搜索状态。
+        _paletteScanCts?.Cancel();
+        using var cts = new CancellationTokenSource();
+        _paletteScanCts = cts;
+        var generation = _webGeneration;
+        var openGen = _authorizedOpenTokens.Generation;
+        bool Current() => !cts.IsCancellationRequested && generation == _webGeneration && !_isExiting;
+        void Fail(string error) => PostMessage(new
+        {
+            type = "paletteFiles", reqId, items = Array.Empty<object>(), truncated = false, error
+        });
+
+        try
+        {
+            if (!TryGetSession(docId, out var session))
+            {
+                Fail("当前文档已关闭。");
+                return;
+            }
+            var directory = rootToken == null ? Path.GetDirectoryName(session.FullPath)
+                : DocumentAccess.ResolveBrowseRoot(rootToken, _directoryTokens, _currentBrowseRoot);
+            if (string.IsNullOrEmpty(directory))
+            {
+                Fail("文件夹授权已失效，请重新定位。");
+                return;
+            }
+
+            var (paths, truncated) = await Task.Run(() => DocumentAccess.ListPaletteFiles(
+                directory, MaxDirectoryItemsPerLevel, MaxSearchVisited, SearchTimeoutMs, cts.Token), cts.Token);
+            if (!Current()) return;
+            // 关标签、重置目录树或清空历史都会撤销令牌，不得为旧请求重新签发。
+            if (openGen != _authorizedOpenTokens.Generation)
+            {
+                Fail("文档或文件夹已更改，请重新打开命令面板。");
+                return;
+            }
+            var owner = rootToken == null ? docId : DirectoryBrowseOwner;
+            var items = paths.Select(path => new
+            {
+                name = Path.GetFileName(path), path, token = _authorizedOpenTokens.Issue(path, owner)
+            }).ToArray();
+            PostMessage(new { type = "paletteFiles", reqId, items, truncated });
+        }
+        catch (OperationCanceledException) { /* 更新的请求已接管面板。 */ }
+        catch (Exception ex)
+        {
+            if (Current()) Fail($"无法读取文件夹：{ex.Message}");
+        }
+        finally
+        {
+            if (_paletteScanCts == cts) _paletteScanCts = null;
         }
     }
 
@@ -671,11 +729,8 @@ internal sealed partial class MainForm
     private async Task SearchDirectoryAsync(string rootToken, string rawQuery, int reqId)
     {
         CancelActiveDirectorySearch();
-        if (!_directoryTokens.TryGetValue(rootToken, out var rootDir) ||
-            !string.Equals(rootDir, _currentBrowseRoot, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
+        var rootDir = DocumentAccess.ResolveBrowseRoot(rootToken, _directoryTokens, _currentBrowseRoot);
+        if (rootDir == null) return;
 
         var query = rawQuery.Trim();
         if (string.IsNullOrEmpty(query))

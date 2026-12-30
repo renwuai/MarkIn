@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.markin.local data:; font-src 'self' data:; connect-src 'self' https://*.markin.local; frame-src https://markin.app/mermaid-frame.html; object-src 'none'; base-uri 'none'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.markin.local https: http: data:; font-src 'self' data:; connect-src 'self' https://*.markin.local; frame-src https://markin.app/mermaid-frame.html; object-src 'none'; base-uri 'none'; form-action 'none';" />
   <title>MarkIn</title>
   <script src="./boot-theme.js"></script>
   <link id="hljs-theme" rel="stylesheet" href="./vendor/hljs-light.css" />
@@ -28,6 +28,9 @@
         <button id="btn-search" class="icon-btn" title="页内搜索 (Ctrl+F)">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         </button>
+        <button id="btn-palette" class="icon-btn" title="快速跳转与命令 (Ctrl+K / Ctrl+P)" aria-label="快速跳转与命令">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
+        </button>
         <div class="dropdown-wrap">
           <button id="btn-export" class="icon-btn" title="导出 PDF / HTML">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -51,6 +54,22 @@
         </button>
       </div>
     </header>
+
+    <!-- 快速跳转与命令 -->
+    <dialog id="command-palette" aria-label="快速跳转与命令">
+      <div class="palette-search">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+        <input id="palette-input" autofocus type="text" autocomplete="off" spellcheck="false" placeholder="搜索标签页、文件或命令…" role="combobox" aria-label="搜索标签页、文件或命令" aria-controls="palette-results" aria-autocomplete="list" aria-expanded="true" />
+        <kbd>Ctrl+K</kbd>
+      </div>
+      <div id="palette-results" role="listbox" aria-label="匹配结果"></div>
+      <div class="palette-footer">
+        <span id="palette-status" role="status"></span>
+        <span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span>
+        <span><kbd>Enter</kbd> 执行</span>
+        <span><kbd>Esc</kbd> 关闭</span>
+      </div>
+    </dialog>
 
     <!-- 悬浮页内搜索栏 -->
     <div id="search-bar" class="search-bar hidden">
@@ -120,6 +139,7 @@
             <div id="recent-shelf" class="recent-shelf"></div>
 
             <div class="shelf-shortcuts">
+              <span><kbd>Ctrl+K</kbd> 快速跳转与命令</span>
               <span><kbd>Ctrl+E</kbd> 轻量编辑</span>
               <span><kbd>Ctrl+B</kbd> 大纲 / 文件夹</span>
               <span><kbd>Ctrl+F</kbd> 页内搜索</span>
@@ -444,6 +464,17 @@
         </div>
       </div>
     </div>
+
+    <!-- 灯箱只显示正文媒体的副本，原件始终保留在阅读区。 -->
+    <dialog id="lightbox" aria-label="图片与图表预览">
+      <div id="lightbox-media"></div>
+      <div class="lightbox-tools">
+        <button id="lightbox-minus" class="icon-btn" title="缩小" aria-label="缩小">−</button>
+        <button id="lightbox-reset" class="icon-btn" title="重置缩放和位置" autofocus>100%</button>
+        <button id="lightbox-plus" class="icon-btn" title="放大" aria-label="放大">+</button>
+        <button id="lightbox-close" class="icon-btn" title="关闭 (Esc)" aria-label="关闭">×</button>
+      </div>
+    </dialog>
 
     <!-- 轻提示 -->
     <div id="toast" class="toast hidden"></div>

@@ -61,6 +61,7 @@ internal sealed partial class MainForm : Form
     private string? _currentBrowseRoot;
     private long _directoryBrowseGeneration;
     private CancellationTokenSource? _dirSearchCts;
+    private CancellationTokenSource? _paletteScanCts;
     private readonly Dictionary<string, FileSystemWatcher> _watchers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CancellationTokenSource> _reloadTimers = new(StringComparer.Ordinal);
     private readonly HashSet<string> _unavailable = new(StringComparer.Ordinal);
@@ -408,6 +409,11 @@ internal sealed partial class MainForm : Form
                     {
                         ApplyAutoFitWindowSize(desiredW, desiredH);
                     }
+                    break;
+
+                case "listPaletteFiles":
+                    if (BrowserPolicy.ReadPaletteRequest(root) is { } palette)
+                        _ = SendPaletteFilesAsync(palette.DocId, palette.RootToken, palette.ReqId);
                     break;
 
                 case "listDirectory":

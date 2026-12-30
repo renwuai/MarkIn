@@ -106,7 +106,7 @@
     color: var(--preset-accent) !important;
   }
 
-  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body :is(p, li, strong, em, span, dt, dd) {
+  [data-theme="dark"]:is([data-preset="juejin"], [data-preset="vuepress"], [data-preset="smartblue"], [data-preset="channing-cyan"], [data-preset="newsprint"]) .markdown-body :is(p, ul, ol, li, strong, em, span, dt, dd) {
     color: inherit;
   }
 
@@ -348,6 +348,61 @@ html, body {
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+/* 快速跳转与命令 */
+#command-palette {
+  width: min(560px, 94vw);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  box-shadow: 0 16px 56px rgb(0 0 0 / 25%);
+}
+#command-palette::backdrop { background: rgb(15 23 42 / 42%); }
+.palette-search, .palette-footer, .palette-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
+.palette-search { padding: 15px 18px; border-bottom: 1px solid var(--border); }
+#palette-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+#palette-results {
+  padding: 6px;
+  max-height: min(392px, 56vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.palette-result {
+  padding: 9px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.palette-result[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+.palette-name, .palette-path, #palette-status { overflow: hidden; text-overflow: ellipsis; }
+.palette-name { color: var(--text); font-size: 14px; }
+.palette-path { flex: 1; text-align: right; color: var(--text-muted); }
+.palette-result kbd { margin-left: auto; }
+.palette-footer {
+  padding: 9px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+#palette-status { flex: 1; }
 
 /* 悬浮搜索栏 */
 .search-bar {
@@ -893,6 +948,50 @@ kbd {
 }
 
 /* Markdown 排版样式 */
+@media screen {
+  /* 部分社区主题会裁掉正文左侧的折叠按钮，横向滚动仍由阅读区接管。 */
+  #viewer-pane #markdown-body { overflow: visible; }
+  #markdown-body :is(h1, h2, h3, h4) {
+    position: relative;
+    max-width: 100%;
+    overflow: visible;
+  }
+  #markdown-body .fold-hidden { display: none !important; }
+  #markdown-body .fold-toggle {
+    position: absolute;
+    left: -22px;
+    width: 20px;
+    height: 20px;
+    margin-top: calc(0.65em - 10px);
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: inherit;
+    cursor: pointer;
+    opacity: 0.5;
+  }
+  #markdown-body .fold-toggle::before {
+    content: "";
+    padding: 0;
+    color: inherit;
+    display: block;
+    width: 9px;
+    height: 9px;
+    margin: auto;
+    background: currentColor;
+    clip-path: polygon(0 20%, 100% 20%, 50% 86%);
+  }
+  #markdown-body :hover > .fold-toggle,
+  #markdown-body .fold-toggle:is(:focus-visible, [aria-expanded="false"]) { opacity: 1; }
+  #markdown-body .fold-toggle:is(:hover, :focus-visible) {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  #markdown-body .fold-toggle[aria-expanded="false"]::before { transform: rotate(-90deg); }
+}
+
 .markdown-body {
   max-width: 860px;
   margin: 0 auto;
@@ -942,6 +1041,65 @@ kbd {
   background: var(--bg-subtle);
   color: var(--text-muted);
   border-radius: 0 6px 6px 0;
+}
+
+/* 卡片继承排版主题的正文字体，语义色独立于主题的普通引用样式。 */
+.markdown-body .callout-note { --callout-color: #1463bc; }
+.markdown-body .callout-tip { --callout-color: #08754e; }
+.markdown-body .callout-important { --callout-color: #7042be; }
+.markdown-body .callout-warning { --callout-color: #915100; }
+.markdown-body .callout-caution { --callout-color: #bc3039; }
+
+.markdown-body .callout {
+  margin: 1em 0;
+  padding: 0.85em 1.1em;
+  border-left: 4px solid var(--callout-color);
+  border-radius: 5px 10px 10px 5px;
+  background: color-mix(in srgb, var(--callout-color) 8%, transparent);
+}
+
+.markdown-body .callout-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  margin-bottom: 0.4em;
+  color: var(--callout-color);
+  font-weight: 650;
+  line-height: 1.5;
+  break-after: avoid;
+}
+
+.markdown-body .callout-title > svg {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.markdown-body .callout-title + * { margin-top: 0; }
+.markdown-body .callout > :last-child { margin-bottom: 0; }
+
+.markdown-body mark.md-highlight {
+  padding: 0.04em 0.13em;
+  border-radius: 0.18em;
+  background: #ffed94;
+  color: #392c04;
+}
+
+@media screen {
+  [data-theme="dark"] .markdown-body .callout-note { --callout-color: #82bcff; }
+  [data-theme="dark"] .markdown-body .callout-tip { --callout-color: #5dd8a3; }
+  [data-theme="dark"] .markdown-body .callout-important { --callout-color: #c1a4ff; }
+  [data-theme="dark"] .markdown-body .callout-warning { --callout-color: #ffc567; }
+  [data-theme="dark"] .markdown-body .callout-caution { --callout-color: #ff9096; }
+  [data-theme="dark"] .markdown-body mark.md-highlight {
+    background: #665111;
+    color: #fff7cf;
+  }
 }
 
 .markdown-body code {
@@ -1056,27 +1214,74 @@ kbd {
   pointer-events: none;
 }
 
-/* 图表自身的 CSS 已剥离，仅保留应用提供的静态样式。 */
+/* 保留 Mermaid 原生样式与布局，仅限制容器自适应宽度并居中显示。 */
 .mermaid-wrap svg {
-  width: 100%;
+  display: block;
+  margin: 0 auto;
   max-width: 100%;
   height: auto;
-  color: var(--text);
-  fill: var(--text);
 }
 
-.mermaid-wrap svg :is(rect, circle, ellipse, polygon, .node path) {
-  fill: var(--bg-elevated);
-  stroke: var(--text-muted);
-}
+/* 仅阅读区可放大，独立 HTML 的图片保持普通光标。 */
+@media screen {
+  .viewer-pane .markdown-body :is(img, .mermaid-wrap) {
+    cursor: zoom-in;
+  }
 
-.mermaid-wrap svg :is(line, polyline, .flowchart-link, .edgePaths path) {
-  stroke: var(--text);
-  fill: none;
-}
+  #lightbox[open] {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: none;
+    background: transparent;
+    overflow: hidden;
+    user-select: none;
+    cursor: zoom-out;
+  }
 
-.mermaid-wrap svg :is(text, tspan, marker path) {
-  fill: var(--text);
+  #lightbox::backdrop {
+    background: rgba(6, 10, 20, 0.78);
+  }
+
+  #lightbox-media {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  #lightbox-media:active { cursor: grabbing; }
+
+  #lightbox-media :is(img, svg) {
+    display: block;
+    width: min(92vw, (100vh - 140px) * var(--media-ratio));
+    height: auto;
+    pointer-events: none;
+  }
+
+  #lightbox-media.mermaid-wrap { padding: 10px; }
+
+  .lightbox-tools {
+    position: absolute;
+    bottom: 16px;
+    display: flex;
+    align-items: center;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+    cursor: default;
+  }
+
+  .lightbox-tools button { color: var(--text); font-size: 18px; }
+  .lightbox-tools button:disabled { opacity: 0.4; cursor: default; }
+  #lightbox-reset { width: 60px; font-size: 13px; font-variant-numeric: tabular-nums; }
 }
 
 mark.search-hit {
@@ -1805,6 +2010,7 @@ mark.search-hit.current {
     grid-area: 1 / 1 / 3 / 2;
     width: clamp(112px, 25vw, 196px);
   }
+  .side-tab { padding-inline: 3px; white-space: nowrap; }
   .editor-pane {
     grid-area: 1 / 2 / 2 / 3;
     width: auto;
@@ -1815,7 +2021,7 @@ mark.search-hit.current {
   }
   .viewer-pane {
     grid-area: 2 / 2 / 3 / 3;
-    padding: 16px;
+    padding: 16px 16px 16px 24px;
   }
   .editor-pane.hidden + .viewer-pane {
     grid-row: 1 / 3;
@@ -1827,6 +2033,7 @@ mark.search-hit.current {
 
 /* 导出 PDF 打印样式：强制亮色白底黑字（覆盖 GitHub 暗色表行与高亮颜色） */
 @media print {
+  .fold-toggle, #command-palette, #command-palette::backdrop { display: none !important; }
   html, body, .app-shell, .workspace, .viewer-pane {
     position: static !important;
     height: auto !important;
@@ -1836,7 +2043,7 @@ mark.search-hit.current {
     color: #1f2328 !important;
   }
   .topbar, .toc-panel, .editor-pane, .statusbar, .search-bar, .toast, .focus-exit-btn, .copy-code-btn,
-  .settings-overlay, .mermaid-frame {
+  .settings-overlay, .mermaid-frame, #lightbox, #lightbox::backdrop {
     display: none !important;
   }
   .markdown-body {
@@ -1852,6 +2059,9 @@ mark.search-hit.current {
   }
   .markdown-body a {
     color: #0969da !important;
+  }
+  .markdown-body :is(h1, h2, h3, h4, h5, h6, p, strong, li) {
+    color: #1f2328 !important;
   }
   .markdown-body table,
   .markdown-body thead,
@@ -1892,6 +2102,15 @@ mark.search-hit.current {
   mark.search-hit, mark.search-hit.current {
     background: transparent !important;
     color: inherit !important;
+  }
+  .markdown-body .mermaid-wrap {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    overflow: visible !important;
+  }
+  .markdown-body .mermaid-wrap svg {
+    max-width: 100% !important;
+    height: auto !important;
   }
 }
 

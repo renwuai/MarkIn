@@ -24,6 +24,8 @@ $required = @(
     'licenses/KaTeX/OFL.txt'
     'licenses/mermaid/LICENSE.txt'
     'licenses/mermaid/THIRD-PARTY-NOTICES.txt'
+    'licenses/beautiful-mermaid/LICENSE.txt'
+    'licenses/beautiful-mermaid/THIRD-PARTY-NOTICES.txt'
     'licenses/github-markdown-css/LICENSE.txt'
     'licenses/juejin-markdown-themes/LICENSE.txt'
 )

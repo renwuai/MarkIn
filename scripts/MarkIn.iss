@@ -48,6 +48,13 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 Name: "assocmd"; Description: "将 MarkIn 注册为 .md / .markdown 文件打开方式"; GroupDescription: "系统集成："
 Name: "autostart"; Description: "开机静默自启（驻留系统托盘，毫秒唤起）"; GroupDescription: "系统集成："; Flags: unchecked
 
+[InstallDelete]
+; 覆盖安装前清理程序目录中可能残留的旧版自包含运行时 DLL（用户配置存于 %AppData%\MarkIn，不受影响）
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\*.exe"
+Type: filesandordirs; Name: "{app}\zh-Hans"
+Type: filesandordirs; Name: "{app}\zh-Hant"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -70,26 +77,67 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\MarkIn.exe"; Description: "立即启动 瞬阅 MarkIn"; Flags: nowait postinstall skipifsilent
 
 [Code]
-// 检测本机是否安装 .NET 8 Desktop Runtime (x64)，若缺失则中文提示并引导前往微软官网下载
-function HasDotNet8DesktopRuntime(): Boolean;
+// 在指定 dotnet 根目录下检查是否存在 8.x 版本的 Microsoft.WindowsDesktop.App 运行时目录
+function HasDotNet8InDir(const RootDir: String): Boolean;
 var
   FindRec: TFindRec;
   SearchDir: String;
 begin
   Result := False;
-  SearchDir := ExpandConstant('{pf}\dotnet\shared\Microsoft.WindowsDesktop.App\8.*');
+  if RootDir = '' then Exit;
+  SearchDir := AddBackslash(RootDir) + 'shared\Microsoft.WindowsDesktop.App\8.*';
   if FindFirst(SearchDir, FindRec) then
   begin
-    Result := True;
-    FindClose(FindRec);
-    Exit;
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          Result := True;
+          Exit;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
   end;
-  SearchDir := ExpandConstant('{userpf}\..\.dotnet\shared\Microsoft.WindowsDesktop.App\8.*');
-  if FindFirst(SearchDir, FindRec) then
+end;
+
+// 按微软官方标准查询指定注册表视图（64位 / 32位）中的 .NET 8 x64 Desktop Runtime 登记项
+function HasDotNet8InRegView(const RootKey: Integer): Boolean;
+var
+  Names: TArrayOfString;
+  InstallLoc: String;
+  I: Integer;
+begin
+  Result := False;
+  if RegGetValueNames(RootKey, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', Names) then
   begin
-    Result := True;
-    FindClose(FindRec);
+    for I := 0 to GetArrayLength(Names) - 1 do
+    begin
+      if Pos('8.', Names[I]) = 1 then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
   end;
+  if RegQueryStringValue(RootKey, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64', 'InstallLocation', InstallLoc) then
+  begin
+    if HasDotNet8InDir(InstallLoc) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+// 3 层标准探测：1) Windows 注册表（64位与32位视图） 2) DOTNET_ROOT 环境变量 3) 64位默认目录兜底
+function HasDotNet8DesktopRuntime(): Boolean;
+begin
+  Result := HasDotNet8InRegView(HKLM64) or
+            HasDotNet8InRegView(HKLM32) or
+            HasDotNet8InDir(GetEnv('DOTNET_ROOT')) or
+            HasDotNet8InDir(ExpandConstant('{commonpf64}\dotnet'));
 end;
 
 function InitializeSetup(): Boolean;
@@ -100,10 +148,10 @@ begin
   if not HasDotNet8DesktopRuntime() then
   begin
     if MsgBox('检测到当前系统尚未安装 .NET 8 Desktop Runtime (x64)（瞬阅 MarkIn 运行环境，仅需安装一次）。' + #13#10 + #13#10 +
-              '点击「是」继续安装 MarkIn 并打开微软官方下载页，点击「否」直接继续安装。',
+              '点击「是」继续安装 MarkIn 并自动下载微软官方 .NET 8 安装包，点击「否」直接继续安装。',
               mbInformation, MB_YESNO) = IDYES then
     begin
-      ShellExec('open', 'https://dotnet.microsoft.com/download/dotnet/8.0', '', '', SW_SHOWNORMAL, ewNoWait, ErrCode);
+      ShellExec('open', 'https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe', '', '', SW_SHOWNORMAL, ewNoWait, ErrCode);
     end;
   end;
 end;

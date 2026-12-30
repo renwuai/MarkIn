@@ -560,6 +560,13 @@ try {{
     Get-ChildItem -LiteralPath $dst -Force | ForEach-Object {{
         Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $backup $_.Name) -Recurse -Force
     }}
+    # 清理旧版本程序目录中的 DLL/EXE 及语言包目录，避免从自包含版升级到瘦身版时残留 hostfxr.dll
+    Get-ChildItem -LiteralPath $dst -Filter '*.dll' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    Get-ChildItem -LiteralPath $dst -Filter '*.exe' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+    foreach ($langDir in @('zh-Hans', 'zh-Hant')) {{
+        $lp = Join-Path $dst $langDir
+        if (Test-Path -LiteralPath $lp) {{ Remove-Item -LiteralPath $lp -Recurse -Force -ErrorAction SilentlyContinue }}
+    }}
     Get-ChildItem -LiteralPath $src -Force | ForEach-Object {{
         Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dst $_.Name) -Recurse -Force
     }}
