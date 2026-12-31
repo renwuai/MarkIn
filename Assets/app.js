@@ -2772,6 +2772,34 @@
     post({ type: 'updateSettings', zoomPercent: 100 });
   });
 
+  // 接管 Ctrl+滚轮与触控板双指捏合：阻止浏览器整页缩放，仅平滑缩放右侧正文区字号（左侧栏与工具栏保持不变）。
+  let wheelZoomAccum = 0;
+  let wheelZoomResetTimer = null;
+  let wheelZoomSaveTimer = null;
+  window.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey || lightbox.open) return;
+    e.preventDefault();
+    if (!e.deltaY) return;
+    // 鼠标滚轮单格通常 |deltaY| >= 50，触控板双指捏合为连续小值（几像素到十几像素），用累积阈值兼顾两者手感。
+    wheelZoomAccum += e.deltaY;
+    clearTimeout(wheelZoomResetTimer);
+    wheelZoomResetTimer = setTimeout(() => { wheelZoomAccum = 0; }, 220);
+
+    const threshold = Math.abs(e.deltaY) >= 40 ? 40 : 18;
+    if (Math.abs(wheelZoomAccum) < threshold) return;
+    const step = wheelZoomAccum < 0 ? 10 : -10;
+    wheelZoomAccum = 0;
+
+    const next = Math.max(60, Math.min(200, state.settings.zoomPercent + step));
+    if (next === state.settings.zoomPercent) return;
+    state.settings.zoomPercent = next;
+    applyZoom();
+    clearTimeout(wheelZoomSaveTimer);
+    wheelZoomSaveTimer = setTimeout(() => {
+      post({ type: 'updateSettings', zoomPercent: state.settings.zoomPercent });
+    }, 180);
+  }, { passive: false, capture: true });
+
   els.editorTextarea.addEventListener('input', () => {
     const tab = getActiveTab();
     if (!tab || state.editorBoundDocId !== tab.docId || !tab.canWrite) return;

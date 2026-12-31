@@ -2008,7 +2008,6 @@ mark.search-hit.current {
   }
   .toc-panel {
     grid-area: 1 / 1 / 3 / 2;
-    width: clamp(112px, 25vw, 196px);
   }
   .side-tab { padding-inline: 3px; white-space: nowrap; }
   .editor-pane {

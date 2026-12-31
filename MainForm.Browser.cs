@@ -50,7 +50,17 @@ internal sealed partial class MainForm
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
+            // 保持 IsPinchZoomEnabled 为默认开启，以便触控板双指捏合向前端派发 ctrlKey+wheel 事件由前端只缩放正文；
+            // 同时锁定 ZoomFactor = 1.0 兜底防止整页被放大。
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            _webView.ZoomFactor = 1.0;
+            _webView.ZoomFactorChanged += (_, _) =>
+            {
+                if (Current() && Math.Abs(_webView.ZoomFactor - 1.0) > 0.001)
+                {
+                    _webView.ZoomFactor = 1.0;
+                }
+            };
             core.SetVirtualHostNameToFolderMapping(DocumentAccess.AppHost, Path.Combine(AppContext.BaseDirectory, "Assets"),
                 CoreWebView2HostResourceAccessKind.DenyCors);
 
